@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#25306B"/>
+      <stop offset="1" stop-color="#0F1530"/>
+    </linearGradient>
+    <clipPath id="a1"><circle cx="76" cy="76" r="34"/></clipPath>
+    <clipPath id="a2"><circle cx="180" cy="76" r="34"/></clipPath>
+    <clipPath id="a3"><circle cx="76" cy="184" r="34"/></clipPath>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- git graph: a main line and a branch merging into it -->
+  <g fill="none" stroke="#8EA2FF" stroke-width="12" stroke-linecap="round">
+    <path d="M76 110 V150"/>
+    <path d="M180 110 C180 150 130 150 104 166"/>
+  </g>
+  <!-- three accounts as commits -->
+  <g>
+    <circle cx="76" cy="76" r="34" fill="#F05133"/>
+    <g clip-path="url(#a1)" fill="#FFFFFF"><circle cx="76" cy="66" r="12"/><ellipse cx="76" cy="104" rx="22" ry="17"/></g>
+    <circle cx="180" cy="76" r="34" fill="#2EC4B6"/>
+    <g clip-path="url(#a2)" fill="#FFFFFF"><circle cx="180" cy="66" r="12"/><ellipse cx="180" cy="104" rx="22" ry="17"/></g>
+    <circle cx="76" cy="184" r="34" fill="#FFB703"/>
+    <g clip-path="url(#a3)" fill="#FFFFFF"><circle cx="76" cy="174" r="12"/><ellipse cx="76" cy="212" rx="22" ry="17"/></g>
+  </g>
+  <!-- the active account: a check -->
+  <circle cx="184" cy="184" r="36" fill="#FFFFFF"/>
+  <path d="M166 185 L179 198 L203 172" fill="none" stroke="#1E9E5A" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

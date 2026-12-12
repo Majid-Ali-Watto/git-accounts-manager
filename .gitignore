@@ -1,2 +1,22 @@
+# Build output
 *.vsix
+
+# Dependencies (there are none today, but keep them out if added)
 node_modules/
+
+# Extension test runs and coverage
+.vscode-test/
+coverage/
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+
+# Secrets: never commit keys or env files
+.env
+.env.*
+*.pem
+*.key
+*.jks
