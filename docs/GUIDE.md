@@ -16,7 +16,6 @@ This guide covers everything the extension does. For a short overview, see the [
 - [Commands](#commands)
 - [Settings](#settings)
 - [Existing SSH setups](#existing-ssh-setups)
-- [Moving from GitHub Accounts](#moving-from-github-accounts)
 - [Troubleshooting](#troubleshooting)
 
 ## Supported servers
@@ -150,7 +149,7 @@ A JSON file in the repo root:
 | `email` | no | Commit email, which takes precedence over the identity saved for the account |
 
 The file is added to the repo's `.git/info/exclude`, because accounts are personal. To share it with your team,
-remove that line and commit the file. A `.github-account` file from the extension's earlier versions is still read.
+remove that line and commit the file.
 
 ## Folder rules
 
@@ -212,13 +211,6 @@ Host gitlab-work
 
 After changing `~/.ssh/config`, run **Test SSH hosts**. The extension also refreshes when `~/.ssh/config` or
 `~/.ssh/config.d/` changes.
-
-## Moving from GitHub Accounts
-
-The extension used to be called GitHub Accounts (and briefly Git Account Guard). On first start it copies settings
-saved under `githubAccounts.*` or `gitAccountGuard.*` to `gitAccountsManager.*`, unless they are already set there.
-Identities keyed by a bare login become `github.com/<login>`. Old `.github-account` files keep working. Uninstall
-the old extension so that two status bar items don't show.
 
 ## Troubleshooting
 
