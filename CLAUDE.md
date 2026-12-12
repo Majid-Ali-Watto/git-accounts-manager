@@ -26,7 +26,7 @@ servers. It runs `git`, `ssh` and `gh` and reads `~/.ssh/config` (with Includes)
 - `src/ui/`: `statusBar.js` (`render()`, `md()`), `menu.js` with `menuRepo.js` (rows shared with `repoView.js`),
   `accountsView.js` (used by the sidebar's `gitAccountsManager.accounts` and Source Control's
   `gitAccountsManager.scmAccounts`), `repoView.js` (`gitAccountsManager.repo`), `terminal.js` (`inTerminal()`).
-- `media/`: the Marketplace icon and the activity bar icon. `images/`: README screenshots.
+- `media/`: the Marketplace icon and the activity bar icon. `images/`: README screenshots and `logo-128.png` (the publisher logo).
 - `scripts/package.sh` with `scripts/vsix-manifest.js`: the .vsix (the README's relative links become GitHub URLs).
 - `src/actions/`: what the menu rows, view items and commands do, as functions taking `accounts` first.
 - `src/setup/`: the "Add an account" steps (`index.js` runs them).

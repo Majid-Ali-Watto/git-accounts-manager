@@ -58,7 +58,7 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 │   ├── package.sh          # builds the .vsix with zip (no vsce needed)
 │   └── vsix-manifest.js    # writes the .vsix manifests and the Marketplace README (links made absolute)
 ├── media/                  # icon.png (Marketplace), icon.svg (its source), activitybar.svg
-├── images/                 # README screenshots (not packaged; the Marketplace loads them from GitHub)
+├── images/                 # README screenshots and logo-128.png, the publisher logo (not packaged)
 ├── docs/GUIDE.md           # user guide
 ├── .github/workflows/      # CI: tests, packaging, secret scan
 └── .vscode/launch.json     # F5 runs the extension in a development host

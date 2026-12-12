@@ -12,8 +12,14 @@
 <p align="center">
   <a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager"><img src="https://img.shields.io/visual-studio-marketplace/v/majid-ali-watto.git-accounts-manager?label=Marketplace" alt="Marketplace version"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager"><img src="https://img.shields.io/visual-studio-marketplace/i/majid-ali-watto.git-accounts-manager" alt="Installs"></a>
+  <a href="https://open-vsx.org/extension/majid-ali-watto/git-accounts-manager"><img src="https://img.shields.io/open-vsx/v/majid-ali-watto/git-accounts-manager?label=Open%20VSX" alt="Open VSX version"></a>
   <a href="https://github.com/Majid-Ali-Watto/git-accounts-manager/actions/workflows/ci.yml"><img src="https://github.com/Majid-Ali-Watto/git-accounts-manager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
+</p>
+
+<p align="center">
+  <b><a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager">Install from the VS Code Marketplace</a></b> ·
+  <a href="https://open-vsx.org/extension/majid-ali-watto/git-accounts-manager">Open VSX</a> (VSCodium, Cursor, Windsurf, Gitpod)
 </p>
 
 Work and personal GitHub accounts, a client's GitLab, your team's Azure DevOps: each repo should push with the
@@ -84,7 +90,8 @@ accounts once.
 
 ## Getting started
 
-1. Install the extension, then open a git repo.
+1. Install the extension from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager) or
+   [Open VSX](https://open-vsx.org/extension/majid-ali-watto/git-accounts-manager), then open a git repo.
 2. Click the account in the status bar, or the **Git Accounts Manager** icon in the activity bar.
 3. Choose **Add an account…** and follow the steps. Repeat for each account.
 4. In a repo, choose **Set this project's account…**. origin, the commit identity and gh switch to it.
