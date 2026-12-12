@@ -142,6 +142,10 @@ automatically, and old `.github-account` files keep working.
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [user guide](docs/GUIDE.md).
 
+## Author
+
+Made by **Majid Ali**: [portfolio](https://majidev.netlify.app) · [GitHub](https://github.com/Majid-Ali-Watto)
+
 ## License
 
 [MIT](LICENSE) © Majid Ali
