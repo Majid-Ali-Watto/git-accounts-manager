@@ -7,7 +7,7 @@ out="$name-$version.vsix"
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/extension"
-cp -r package.json extension.js lib README.md "$build/extension/"
+cp -r package.json extension.js setup.js lib README.md "$build/extension/"
 cat > "$build/extension.vsixmanifest" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">

@@ -2,26 +2,15 @@
 // Status bar item and menu for the GitHub account the open repo pushes as, through git, gh and ssh (no npm packages).
 
 const vscode = require('vscode');
-const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const parse = require('./lib/parse');
+const { run, firstLine } = require('./lib/run');
+const { addAccount } = require('./setup');
 
 const SSH_CONFIG = path.join(os.homedir(), '.ssh', 'config');
 const GH_EVERY_MS = 30_000; // `gh auth status` asks GitHub, so it is read at most this often
-
-/** Run a program without a shell; never rejects. */
-function run(cmd, args, cwd, timeout = 15_000) {
-  return new Promise(resolve => {
-    execFile(cmd, args, { cwd, timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (error, stdout, stderr) =>
-      resolve({ ok: !error, out: String(stdout), err: String(stderr), missing: error?.code === 'ENOENT' }));
-  });
-}
-
-function firstLine(text) {
-  return text.trim().split('\n').pop() || 'no answer';
-}
 
 class Accounts {
   constructor(context) {
@@ -54,15 +43,27 @@ class Accounts {
     return aliases;
   }
 
-  /** Ask GitHub which login each host's key belongs to; remembered until the next test. */
+  /**
+   * Ask GitHub which login each host's key belongs to. A failed test keeps the login learnt before: a key with a
+   * passphrase fails until the ssh-agent has it, and a blocked network says nothing about whose key it is.
+   */
   async testHosts() {
-    const results = await Promise.all(this.hosts().map(async alias => {
-      const r = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', `git@${alias}`]);
-      const login = parse.sshLogin(r.err + r.out);
-      return { alias, login, error: login ? '' : r.missing ? 'ssh is not installed' : firstLine(r.err) };
-    }));
-    await this.context.globalState.update('sshLogins', Object.fromEntries(results.map(r => [r.alias, r.login])));
-    return results;
+    const before = this.logins;
+    const results = await Promise.all(this.hosts().map(async alias => ({ alias, ...(await this.probe(alias)) })));
+    await this.context.globalState.update('sshLogins',
+      Object.fromEntries(results.map(r => [r.alias, r.login ?? before[r.alias] ?? null])));
+    return results.map(r => ({ ...r, before: r.login ? null : before[r.alias] ?? null }));
+  }
+
+  /** ssh -T through one host alias, as {login, error}; never asks for a passphrase. */
+  async probe(alias) {
+    const r = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', `git@${alias}`]);
+    const login = parse.sshLogin(r.err + r.out);
+    return { login, error: login ? '' : r.missing ? 'ssh is not installed' : firstLine(r.err) };
+  }
+
+  async remember(alias, login) {
+    await this.context.globalState.update('sshLogins', { ...this.logins, [alias]: login });
   }
 
   async readGh(force = false) {
@@ -73,6 +74,7 @@ class Accounts {
       accounts,
       active: accounts.find(a => a.active)?.login ?? null,
       at: Date.now(),
+      missing: r.missing,
       error: r.missing ? 'gh is not installed' : accounts.length ? '' : firstLine(r.err),
     };
   }
@@ -144,7 +146,8 @@ class Accounts {
     const project = this.repo?.project?.account
       ? `\n\nProject account: **${this.repo.project.account}** (${parse.PROJECT_FILE})` : '';
     if (!s?.login) {
-      this.item.text = `$(github) ${s?.want ?? this.repo?.project?.account ?? this.gh.active ?? 'gh'}`;
+      this.item.text = this.knownLogins().length === 0 ? '$(github) Set up GitHub'
+        : `$(github) ${s?.want ?? this.repo?.project?.account ?? this.gh.active ?? 'gh'}`;
       this.item.backgroundColor = s?.problems.length ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
       tip.appendMarkdown(`${s?.problems.join('\n\n') || (this.repo ? 'No GitHub remote named origin' : 'No git repo open')}`);
       tip.appendMarkdown(`${project}\n\n${ghLine}`);
@@ -200,6 +203,12 @@ class Accounts {
     const tell = text => () => vscode.window.showInformationMessage(text);
     const noRepo = tell('Open a folder in a git repo first');
 
+    if (this.knownLogins().length === 0) {
+      section('Get started');
+      row('$(rocket)  Set up your first GitHub account',
+        this.gh.missing ? 'Install the GitHub CLI (gh) first, then sign in' : 'Sign in, an SSH key, commit name and email: a few steps',
+        () => addAccount(this));
+    }
     section('This repo');
     if (want && s.problems.length) {
       row(`$(check-all)  Fix ${s.problems.length === 1 ? 'it' : `all ${s.problems.length}`}: use ${want} everywhere`,
@@ -240,7 +249,8 @@ class Accounts {
         : ghDiffers ? `$(warning) This repo uses ${want}  ·  switch`
           : want ? `$(check) Matches ${want}` : 'Used by gh pr, gh release and HTTPS pushes  ·  switch';
     row(`$(github)  gh signed in as ${active ?? 'nobody'}`, ghDetail,
-      () => (ghDiffers && this.gh.accounts.some(a => parse.same(a.login, want)) ? this.switchGh(want) : this.pickGh()));
+      () => (this.gh.accounts.length === 0 ? addAccount(this)
+        : ghDiffers && this.gh.accounts.some(a => parse.same(a.login, want)) ? this.switchGh(want) : this.pickGh()));
 
     if (!repo) {
       row('$(pin)  Project account', `Pin a repo to one account in a ${parse.PROJECT_FILE} file`, noRepo);
@@ -259,7 +269,7 @@ class Accounts {
     section('Accounts on this laptop');
     row('$(arrow-swap)  Switch gh account…', ghSummary(this.gh) || 'No gh account signed in', () => this.pickGh());
     row('$(edit)  Commit name and email for an account…', identitySummary(this.identities), () => this.pickIdentity());
-    row('$(sign-in)  Sign in another gh account', 'Runs gh auth login in a terminal', () => this.ghLogin());
+    row('$(add)  Add a GitHub account…', 'Sign in, an SSH key of its own, commit name and email', () => addAccount(this));
 
     section('SSH');
     row('$(plug)  Test SSH hosts', hostSummary(this.logins) || 'Find which account each SSH host signs in as',
@@ -324,13 +334,16 @@ class Accounts {
     return parse.identityFor(this.identities, login, this.repo?.project);
   }
 
-  /** Write the project file for a chosen login, keep it out of commits, and apply it. */
-  async setProject() {
+  /** Write the project file for a login (chosen here when not given), keep it out of commits, and apply it. */
+  async setProject(login) {
     const logins = this.knownLogins();
-    if (logins.length === 0) return void vscode.window.showWarningMessage('No account found: sign in with gh or add an SSH host');
+    if (!login && logins.length === 0) {
+      const add = await vscode.window.showInformationMessage('No GitHub account on this laptop yet.', 'Add a GitHub account');
+      return void (add && addAccount(this));
+    }
     const current = this.repo.project?.account;
-    const pick = await vscode.window.showQuickPick(
-      logins.map(login => ({ label: login, description: parse.same(login, current) ? 'current' : '' })),
+    const pick = login ? { label: login } : await vscode.window.showQuickPick(
+      logins.map(l => ({ label: l, description: parse.same(l, current) ? 'current' : '' })),
       { placeHolder: `Account for ${path.basename(this.repo.root)}` });
     if (!pick) return;
     const file = path.join(this.repo.root, parse.PROJECT_FILE);
@@ -408,16 +421,20 @@ class Accounts {
       validateInput: v => (/^[^\s@]+@[^\s@]+$/.test(v) ? null : 'An email address'),
     });
     if (email === undefined) return;
-    const identities = { ...this.identities };
-    for (const key of Object.keys(identities)) if (parse.same(key, login)) delete identities[key];
-    identities[login] = { name, email };
-    await vscode.workspace.getConfiguration('githubAccounts').update('identities', identities, vscode.ConfigurationTarget.Global);
-    await this.refresh();
+    await this.saveIdentity(login, { name, email });
     const identity = this.identityFor(login);
     if (apply && parse.same(this.state?.want, login) && !parse.same(this.repo.email, identity.email)) {
       const yes = await vscode.window.showInformationMessage(`Commit as ${identity.email} in this repo?`, 'Yes');
       if (yes) await this.useIdentity(login);
     }
+  }
+
+  async saveIdentity(login, identity) {
+    const identities = { ...this.identities };
+    for (const key of Object.keys(identities)) if (parse.same(key, login)) delete identities[key];
+    identities[login] = identity;
+    await vscode.workspace.getConfiguration('githubAccounts').update('identities', identities, vscode.ConfigurationTarget.Global);
+    await this.refresh();
   }
 
   /** Set the login's name and email in this repo's own git config (never the global one). */
@@ -445,21 +462,9 @@ class Accounts {
       { location: vscode.ProgressLocation.Notification, title: 'Testing SSH hosts…' }, () => this.testHosts());
     await this.refresh();
     await vscode.window.showQuickPick(
-      results.map(r => ({ label: `$(${r.login ? 'pass' : 'error'}) ${r.alias}`, description: r.login ?? r.error })),
+      results.map(r => ({ label: `$(${r.login ? 'pass' : 'error'})  ${r.alias}`, description: r.login ?? r.error,
+        detail: r.before ? `Last signed in as ${r.before}: a key with a passphrase needs ssh-add first` : undefined })),
       { placeHolder: 'Which GitHub login each SSH host signs in as' });
-  }
-
-  ghLogin() {
-    const terminal = vscode.window.createTerminal('gh auth login');
-    terminal.show();
-    terminal.sendText('gh auth login --hostname github.com');
-    const done = vscode.window.onDidCloseTerminal(t => {
-      if (t === terminal) {
-        done.dispose();
-        this.refresh({ gh: true });
-      }
-    });
-    this.context.subscriptions.push(done);
   }
 
   async openSshConfig() {
@@ -505,6 +510,7 @@ function activate(context) {
   context.subscriptions.push(
     accounts.item,
     vscode.commands.registerCommand('githubAccounts.menu', () => accounts.menu()),
+    vscode.commands.registerCommand('githubAccounts.addAccount', () => addAccount(accounts)),
     vscode.commands.registerCommand('githubAccounts.testHosts', () => accounts.showHosts()),
     vscode.commands.registerCommand('githubAccounts.switchGh', () => accounts.readGh(true).then(() => accounts.pickGh())),
     vscode.commands.registerCommand('githubAccounts.setProject', () => accounts.refresh().then(() => accounts.repo

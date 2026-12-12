@@ -45,6 +45,7 @@ test('ghAccounts reads gh auth status', () => {
   ✓ Logged in to github.com account office-me (keyring)
   - Active account: true
   - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo'
 
   X Failed to log in to github.com account Me (keyring)
   - Active account: false
@@ -53,8 +54,8 @@ ghe.example.com
   - Active account: true
 `;
   assert.deepEqual(p.ghAccounts(status), [
-    { login: 'office-me', active: true, ok: true },
-    { login: 'Me', active: false, ok: false },
+    { login: 'office-me', active: true, ok: true, scopes: ['gist', 'read:org', 'repo'] },
+    { login: 'Me', active: false, ok: false, scopes: [] },
   ]);
 });
 
@@ -140,4 +141,20 @@ test('identityFor merges the project file over the saved identity', () => {
   assert.deepEqual(p.identityFor(identities, 'ME', { account: 'Me', email: 'x@y.z' }), { name: 'Me', email: 'x@y.z' });
   assert.deepEqual(p.identityFor(identities, 'Me', { account: 'office-me', email: 'x@y.z' }), identities.me);
   assert.equal(p.identityFor(identities, 'nobody', null), null);
+});
+
+test('hostBlock goes before the first Host, after the global lines', () => {
+  const block = p.hostBlock(p.hostAlias('Me'), `~/.ssh/${p.keyName('Me')}`, 'Me');
+  assert.match(block, /^Host github-me$/m);
+  assert.match(block, /IdentityFile ~\/\.ssh\/github_me/);
+  const config = 'Include extra\nServerAliveInterval 30\n\nHost *\n  IdentityFile ~/.ssh/id_rsa\n';
+  const out = p.insertHostBlock(config, block);
+  assert.ok(out.startsWith(`Include extra\nServerAliveInterval 30\n\n${block}\n\nHost *`));
+  assert.deepEqual(p.sshHosts(out), [{ alias: 'github-me', hostName: 'ssh.github.com' }]);
+  assert.equal(p.insertHostBlock('', block), `${block}\n`);
+  assert.equal(p.insertHostBlock('Compression yes', block), `Compression yes\n\n${block}\n`);
+});
+
+test('noreplyEmail', () => {
+  assert.equal(p.noreplyEmail(123, 'Me'), '123+Me@users.noreply.github.com');
 });

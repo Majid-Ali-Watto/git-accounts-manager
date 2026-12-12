@@ -13,6 +13,7 @@
   "contributes": {
     "commands": [
       { "command": "githubAccounts.menu", "title": "Account actions", "category": "GitHub Accounts" },
+      { "command": "githubAccounts.addAccount", "title": "Add a GitHub account…", "category": "GitHub Accounts" },
       { "command": "githubAccounts.setProject", "title": "Set this project's account…", "category": "GitHub Accounts" },
       { "command": "githubAccounts.pushAs", "title": "Push this repo as…", "category": "GitHub Accounts" },
       { "command": "githubAccounts.switchGh", "title": "Switch gh account…", "category": "GitHub Accounts" },

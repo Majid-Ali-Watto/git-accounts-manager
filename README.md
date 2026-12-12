@@ -52,21 +52,31 @@ It finds the accounts itself: the aliases in `~/.ssh/config` whose `HostName` is
 
 ## Setup
 
-You need `git`, `ssh` and `gh` (2.40 or later, for `gh auth switch`), and one SSH alias per account:
+You need `git` and `ssh`, and the [GitHub CLI](https://cli.github.com) (`gh` 2.40 or later).
+
+**Add a GitHub account…** (in the menu, or "Set up your first GitHub account" when there is none yet) walks through it:
+
+1. **Sign in**: `gh auth login` in a terminal, through the browser. Sign in as the account you are adding: if
+   the browser is signed in to another one, use a private window. Or pick an account gh already knows.
+2. **SSH key** (optional): `ssh-keygen` makes `~/.ssh/github_<login>` and asks in the terminal for a passphrase.
+   Empty means none. A `Host github-<login>` block (port 443) goes into `~/.ssh/config`, shown before it is
+   written, above any `Host *`. gh adds the public key to the account (asking once for permission to) and
+   `ssh -T` checks it, offering `ssh-add` for a key with a passphrase. GitHub's host keys come from its API
+   when `known_hosts` lacks them.
+3. **Commit name and email**: from the GitHub profile; GitHub's private noreply address is suggested.
+4. **This repo**: optionally sets it as the open repo's project account.
+
+Passphrases and tokens never pass through the extension: gh, ssh-keygen and ssh-add ask for them in the terminal.
+Existing keys are never replaced.
+
+Already have SSH aliases? They are found on their own, one per account:
 
 ```
 Host github-work
   HostName ssh.github.com
   Port 443
   IdentityFile ~/.ssh/github_work
-
-Host github-personal
-  HostName ssh.github.com
-  Port 443
-  IdentityFile ~/.ssh/github_personal
 ```
-
-Sign both accounts in to gh: `gh auth login` once for each.
 
 ## Install
 
