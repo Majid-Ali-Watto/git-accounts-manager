@@ -167,42 +167,116 @@ class Accounts {
     return all.filter((login, i) => all.findIndex(l => parse.same(l, login)) === i);
   }
 
+  /** The menu: the same sections in every repo, one row per setting with its state on a second line. */
   async menu() {
     await this.refresh({ gh: true });
+    const picker = vscode.window.createQuickPick();
+    picker.title = `GitHub Accounts${this.repo ? ` · ${path.basename(this.repo.root)}` : ''}`;
+    picker.matchOnDescription = true;
+    picker.matchOnDetail = true;
+    picker.items = this.menuItems();
+    const problems = this.state?.problems.length ?? 0;
+    picker.placeholder = !this.repo ? 'No git repo open: account actions for this laptop'
+      : problems ? `${problems} ${problems === 1 ? 'thing needs' : 'things need'} attention`
+        : this.state?.want ? `✓ Everything here uses ${this.state.want}` : 'This repo isn\'t on GitHub';
+    const chosen = await new Promise(resolve => {
+      picker.onDidAccept(() => resolve(picker.selectedItems[0]?.action));
+      picker.onDidTriggerItemButton(e => resolve(e.button.action));
+      picker.onDidHide(() => resolve(null));
+      picker.show();
+    });
+    picker.dispose();
+    if (chosen) await chosen();
+  }
+
+  menuItems() {
     const s = this.state;
-    const login = s?.want;
-    const account = this.repo?.project?.account;
-    const identity = login ? this.identityFor(login) : null;
+    const repo = this.repo;
+    const want = s?.want;
+    const project = repo?.project;
     const items = [];
-    const add = (label, detail, action) => items.push({ label, detail, action });
-    if (account && s.problems.length) {
-      add(`$(check-all) Use ${account} everywhere in this project`, 'origin, commit name and email, gh', () => this.applyProject(account));
+    const section = label => items.push({ label, kind: vscode.QuickPickItemKind.Separator });
+    const row = (label, detail, action, extra = {}) => items.push({ label, detail, action, ...extra });
+    const tell = text => () => vscode.window.showInformationMessage(text);
+    const noRepo = tell('Open a folder in a git repo first');
+
+    section('This repo');
+    if (want && s.problems.length) {
+      row(`$(check-all)  Fix ${s.problems.length === 1 ? 'it' : `all ${s.problems.length}`}: use ${want} everywhere`,
+        `$(warning) ${s.problems.join('  ·  ')}`, () => this.applyAccount(want));
     }
-    if (login && this.gh.active && !parse.same(this.gh.active, login) && this.gh.accounts.some(a => parse.same(a.login, login))) {
-      add(`$(arrow-swap) Switch gh to ${login}`, `gh is signed in as ${this.gh.active}`, () => this.switchGh(login));
+    if (!repo) {
+      row('$(repo)  No git repo open', 'Open a folder in a git repo to see and set its account', noRepo);
+    } else if (!s.via) { // no origin, or not on GitHub
+      row('$(repo-push)  Not on GitHub', repo.remote ? `origin is ${repo.remote}` : 'This repo has no origin remote',
+        tell('This repo has no origin remote on GitHub'));
+    } else {
+      const differs = project?.account && s.login && !parse.same(project.account, s.login);
+      row(`$(repo-push)  Pushes as ${s.login ?? 'an unknown account'}`,
+        `${differs ? `$(warning) The project uses ${project.account}` : `${s.remote.owner}/${s.remote.repo} over ${s.via}`}  ·  change`,
+        () => this.pushAs());
     }
-    if (login && identity?.email && !parse.same(this.repo.email, identity.email)) {
-      add(`$(person) Commit as ${identity.email} in this repo`, `now ${this.repo.email || 'no email'}`, () => this.useIdentity(login));
+
+    const identity = want ? this.identityFor(want) : null;
+    if (!repo) {
+      row('$(person)  Commit name and email', 'Set per repo, from the account it uses', noRepo);
+    } else {
+      const now = `${repo.name || 'no name'} <${repo.email || 'no email'}>`;
+      const differs = identity && (!parse.same(repo.email, identity.email) || (identity.name && repo.name !== identity.name));
+      const detail = !want ? 'This repo\'s git config'
+        : !identity ? `$(info) No name and email saved for ${want} yet  ·  set them`
+          : differs ? `$(warning) ${want} uses ${identity.name ?? repo.name} <${identity.email}>  ·  switch`
+            : `$(check) Matches ${want}`;
+      row(`$(person)  Commits as ${now}`, detail,
+        () => (differs ? this.useIdentity(want) : want ? this.editIdentity(want) : this.pickIdentity()),
+        want ? { buttons: [{ iconPath: new vscode.ThemeIcon('edit'), tooltip: `Edit the name and email for ${want}`,
+          action: () => this.editIdentity(want) }] } : {});
     }
-    if (this.repo) {
-      add(`$(pin) ${account ? 'Change' : 'Set'} this project's account…`,
-        account ? `${account}, in ${parse.PROJECT_FILE}` : `remembered in ${parse.PROJECT_FILE}, gh follows it`, () => this.setProject());
+
+    const active = this.gh.active;
+    const ghDiffers = want && active && !parse.same(active, want);
+    const ghDetail = this.gh.error ? `$(error) ${this.gh.error}`
+      : process.env.GH_TOKEN ? '$(warning) GH_TOKEN is set in VS Code\'s environment, so gh ignores switches'
+        : ghDiffers ? `$(warning) This repo uses ${want}  ·  switch`
+          : want ? `$(check) Matches ${want}` : 'Used by gh pr, gh release and HTTPS pushes  ·  switch';
+    row(`$(github)  gh signed in as ${active ?? 'nobody'}`, ghDetail,
+      () => (ghDiffers && this.gh.accounts.some(a => parse.same(a.login, want)) ? this.switchGh(want) : this.pickGh()));
+
+    if (!repo) {
+      row('$(pin)  Project account', `Pin a repo to one account in a ${parse.PROJECT_FILE} file`, noRepo);
+    } else {
+      const buttons = project ? [
+        { iconPath: new vscode.ThemeIcon('go-to-file'), tooltip: `Open ${parse.PROJECT_FILE}`, action: () => this.openProjectFile() },
+        { iconPath: new vscode.ThemeIcon('trash'), tooltip: `Delete ${parse.PROJECT_FILE}`, action: () => this.removeProject() },
+      ] : [];
+      row(project?.account ? `$(pin)  Project account: ${project.account}` : '$(pin)  No project account',
+        project?.error ? `$(error) ${project.error}`
+          : project ? `In ${parse.PROJECT_FILE}; gh follows it while this window is focused  ·  change`
+            : `Pin this repo to one account in a ${parse.PROJECT_FILE} file  ·  set`,
+        () => this.setProject(), { buttons });
     }
-    if (this.repo?.project) {
-      add(`$(go-to-file) Open ${parse.PROJECT_FILE}`, this.repo.project.error ?? '', () => this.openProjectFile());
-    }
-    if (account) add('$(close) Stop using a project account', `deletes ${parse.PROJECT_FILE}`, () => this.removeProject());
-    if (s?.remote) add('$(repo-push) Push this repo as…', `origin: ${this.repo.remote}`, () => this.pushAs());
-    if (login) {
-      add(`$(edit) Commit name and email for ${login}…`, identity ? `${identity.name} <${identity.email}>` : 'not set',
-        () => this.editIdentity(login));
-    }
-    if (this.gh.accounts.length > 1) add('$(arrow-swap) Switch gh account…', ghSummary(this.gh), () => this.pickGh());
-    add('$(plug) Test SSH hosts', this.hosts().join(', '), () => this.showHosts());
-    add('$(sign-in) Sign in another gh account', 'gh auth login, in a terminal', () => this.ghLogin());
-    add('$(gear) Open SSH config', SSH_CONFIG, () => this.openSshConfig());
-    const pick = await vscode.window.showQuickPick(items, { placeHolder: s?.problems[0] ?? 'GitHub accounts', matchOnDetail: true });
-    if (pick) await pick.action();
+
+    section('Accounts on this laptop');
+    row('$(arrow-swap)  Switch gh account…', ghSummary(this.gh) || 'No gh account signed in', () => this.pickGh());
+    row('$(edit)  Commit name and email for an account…', identitySummary(this.identities), () => this.pickIdentity());
+    row('$(sign-in)  Sign in another gh account', 'Runs gh auth login in a terminal', () => this.ghLogin());
+
+    section('SSH');
+    row('$(plug)  Test SSH hosts', hostSummary(this.logins) || 'Find which account each SSH host signs in as',
+      () => this.showHosts());
+    row('$(gear)  Open SSH config', SSH_CONFIG.replace(os.homedir(), '~'), () => this.openSshConfig());
+    return items;
+  }
+
+  /** Pick a login, then edit the commit name and email saved for it. */
+  async pickIdentity() {
+    const logins = this.knownLogins();
+    if (logins.length === 0) return void vscode.window.showWarningMessage('No account found: sign in with gh or add an SSH host');
+    const pick = await vscode.window.showQuickPick(logins.map(login => {
+      const identity = parse.identityOf(this.identities, login);
+      return { label: login, description: identity ? `${identity.name} <${identity.email}>` : 'not set' };
+    }), { title: 'Commit name and email for', placeHolder: 'Account' });
+    if (pick) await this.editIdentity(pick.label);
   }
 
   async switchGh(login) {
@@ -266,7 +340,7 @@ class Accounts {
     fs.writeFileSync(file, text);
     await this.excludeProjectFile();
     await this.refresh();
-    await this.applyProject(pick.label);
+    await this.applyAccount(pick.label);
   }
 
   /** Logins are personal, so the file stays out of commits unless the repo already tracks or ignores it. */
@@ -283,8 +357,8 @@ class Accounts {
     fs.writeFileSync(target, `${text}${text && !text.endsWith('\n') ? '\n' : ''}/${parse.PROJECT_FILE}\n`);
   }
 
-  /** Make origin, the commit identity and gh all use the project's account. */
-  async applyProject(account) {
+  /** Make origin, the commit identity and gh all use one account. */
+  async applyAccount(account) {
     const done = [];
     const todo = [];
     if (this.state?.remote && !parse.same(this.state.login, account)) {
@@ -413,7 +487,16 @@ function readProject(root) {
 }
 
 function ghSummary(gh) {
-  return gh.accounts.map(a => (a.active ? `${a.login} (active)` : a.login)).join(', ');
+  return gh.accounts.map(a => `${a.login}${a.active ? ' (active)' : a.ok ? '' : ' (token refused)'}`).join('  ·  ');
+}
+
+function identitySummary(identities) {
+  const saved = Object.entries(identities).map(([login, i]) => `${login}: ${i.email}`);
+  return saved.length ? saved.join('  ·  ') : 'Saved per account, used when a repo switches to it';
+}
+
+function hostSummary(logins) {
+  return Object.entries(logins).map(([alias, login]) => `${alias} → ${login ?? '✗'}`).join('  ·  ');
 }
 
 function activate(context) {
