@@ -135,8 +135,7 @@ See [SECURITY.md](SECURITY.md) for exactly what is read and written.
 
 ## Release notes
 
-See the [changelog](CHANGELOG.md). Coming from **GitHub Accounts**? Your saved names and emails move over
-automatically, and old `.github-account` files keep working.
+See the [changelog](CHANGELOG.md).
 
 ## Contributing
 
