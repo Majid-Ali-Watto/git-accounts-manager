@@ -2,7 +2,7 @@
   "name": "git-accounts-manager",
   "displayName": "Git Accounts Manager",
   "description": "Manage multiple Git accounts (GitHub, GitLab, Bitbucket, Azure DevOps, self-hosted) and never push as the wrong one: see which account each repo pushes and commits as, and fix the SSH host, commit identity and gh login in one click.",
-  "version": "0.2.0",
+  "version": "0.1.0",
   "publisher": "majid-ali-watto",
   "license": "MIT",
   "icon": "media/icon.png",
