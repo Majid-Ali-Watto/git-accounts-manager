@@ -39,7 +39,7 @@ servers. It runs `git`, `ssh` and `gh` and reads `~/.ssh/config` (with Includes)
   fingerprints, greeting, keyPage}`. `host` is the web host accounts are named by (`dev.azure.com` for
   `ssh.dev.azure.com`).
 - An **account** is `{host, login}`. Compare accounts with `core.sameAccount()`. Settings keys are `host/login`;
-  keys without a slash are github.com logins from older versions.
+  a bare login (no slash) means a github.com account.
 - An **endpoint** is an SSH host (an alias from the config, or a server's own host name) with `{alias, server,
   explicit, ok, login}` from the last `ssh -T`. Azure DevOps and Bitbucket greet without a login, so the user names
   those accounts (`accounts.remember()`).

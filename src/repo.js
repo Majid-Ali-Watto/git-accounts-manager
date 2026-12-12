@@ -35,24 +35,21 @@ async function readRepo(folderRules) {
   };
 }
 
-/** The repo's project file (.git-account, or an older name): parsed with {file}, {error, file} when broken, or null. */
+/** The repo's .git-account file: parsed with {file}, {error, file} when broken, or null. */
 function readProject(root) {
-  for (const name of [core.PROJECT_FILE, ...core.LEGACY_PROJECT_FILES]) {
-    const file = path.join(root, name);
-    let text;
-    try {
-      text = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      if (error.code === 'ENOENT') continue;
-      return { error: `${name}: ${error.message}`, file };
-    }
-    try {
-      return { ...core.parseProject(text, name), file };
-    } catch (error) {
-      return { error: error.message, file };
-    }
+  const name = core.PROJECT_FILE;
+  const file = path.join(root, name);
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    return error.code === 'ENOENT' ? null : { error: `${name}: ${error.message}`, file };
   }
-  return null;
+  try {
+    return { ...core.parseProject(text, name), file };
+  } catch (error) {
+    return { error: error.message, file };
+  }
 }
 
 module.exports = { readRepo };

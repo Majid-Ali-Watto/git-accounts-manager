@@ -13,5 +13,4 @@ module.exports = {
   GH_HOST: 'github.com',
   KEY_SCOPE: 'admin:public_key', // lets gh add an SSH key to the account
   SETTINGS: 'gitAccountsManager', // configuration section and command prefix
-  LEGACY_SETTINGS: ['gitAccountGuard', 'githubAccounts'], // earlier names' sections, read once to move settings over
 };

@@ -10,7 +10,6 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 │   ├── extension.js        # entry point: commands, accounts view, events and file watchers
 │   ├── accounts.js         # Accounts: state (SSH endpoints, gh, open repo), testing hosts, refresh
 │   ├── repo.js             # the open repo: origin, identity, project file or folder rule
-│   ├── migrate.js          # copies settings from the old githubAccounts.* names once
 │   ├── constants.js        # paths (~/.ssh/...), GitHub host, settings section
 │   ├── core/               # pure logic: no VS Code, no processes; fully unit-tested
 │   │   ├── index.js        #   re-exports every core module

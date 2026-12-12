@@ -6,7 +6,6 @@ const vscode = require('vscode');
 const { Accounts } = require('./accounts');
 const core = require('./core');
 const { SETTINGS, SSH_DIR } = require('./constants');
-const { migrateSettings } = require('./migrate');
 const { showMenu } = require('./ui/menu');
 const { AccountsView } = require('./ui/accountsView');
 const { RepoView } = require('./ui/repoView');
@@ -20,7 +19,6 @@ const { showHosts, nameHost } = require('./actions/sshHosts');
 const { copyPublicKey, openKeySettings } = require('./actions/sshKeys');
 
 async function activate(context) {
-  await migrateSettings(context).catch(error => console.error(SETTINGS, error));
   const accounts = new Accounts(context);
   const refresh = opts => accounts.refresh(opts).catch(error => console.error(SETTINGS, error));
   const command = (name, run) => vscode.commands.registerCommand(`${SETTINGS}.${name}`, run);
@@ -60,7 +58,7 @@ async function activate(context) {
   );
 
   // git config, remotes and the ssh config change outside VS Code too (a terminal, another tool)
-  const globs = ['**/.git/config', ...[core.PROJECT_FILE, ...core.LEGACY_PROJECT_FILES].map(f => `**/${f}`),
+  const globs = ['**/.git/config', `**/${core.PROJECT_FILE}`,
     new vscode.RelativePattern(vscode.Uri.file(SSH_DIR), '{config,config.d/**}')];
   for (const glob of globs) {
     const watcher = vscode.workspace.createFileSystemWatcher(glob);

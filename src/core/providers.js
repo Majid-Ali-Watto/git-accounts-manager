@@ -87,7 +87,7 @@ function parseGreeting(server, text) {
 /** The settings key for an account: "host/login". */
 const accountKey = account => `${account.host.toLowerCase()}/${account.login}`;
 
-/** An account from a settings key; a key without a host (from older versions) is a github.com login. */
+/** An account from a settings key; a bare login (no host) is a github.com login. */
 function parseAccountKey(key) {
   const slash = key.indexOf('/');
   return slash === -1 ? { host: 'github.com', login: key } : { host: key.slice(0, slash), login: key.slice(slash + 1) };

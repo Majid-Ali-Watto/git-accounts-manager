@@ -6,7 +6,6 @@ const { isLogin, isEmail, isHost, hasControl } = require('./common');
 const { parseAccountKey } = require('./providers');
 
 const PROJECT_FILE = '.git-account';
-const LEGACY_PROJECT_FILES = ['.github-account']; // read, never written
 
 /** A project object ({account, host?, name?, email?}) checked; throws an Error saying what is wrong. */
 function checkProject(data, where) {
@@ -63,4 +62,4 @@ function folderProject(rules, root, home) {
   }
 }
 
-module.exports = { PROJECT_FILE, LEGACY_PROJECT_FILES, parseProject, projectText, folderProject };
+module.exports = { PROJECT_FILE, parseProject, projectText, folderProject };
