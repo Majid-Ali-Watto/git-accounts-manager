@@ -1,0 +1,40 @@
+{
+  "name": "github-accounts",
+  "displayName": "GitHub Accounts",
+  "description": "Shows which GitHub account the open repo pushes as and switches it: SSH host alias, commit identity and gh login.",
+  "version": "0.1.0",
+  "publisher": "majid-ali-watto",
+  "repository": "https://github.com/Majid-Ali-Watto/github-accounts",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["SCM Providers", "Other"],
+  "keywords": ["github", "git", "ssh", "gh", "accounts"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "githubAccounts.menu", "title": "Account actions", "category": "GitHub Accounts" },
+      { "command": "githubAccounts.pushAs", "title": "Push this repo as…", "category": "GitHub Accounts" },
+      { "command": "githubAccounts.switchGh", "title": "Switch gh account…", "category": "GitHub Accounts" },
+      { "command": "githubAccounts.testHosts", "title": "Test SSH hosts", "category": "GitHub Accounts" }
+    ],
+    "configuration": {
+      "title": "GitHub Accounts",
+      "properties": {
+        "githubAccounts.identities": {
+          "type": "object",
+          "scope": "application",
+          "default": {},
+          "markdownDescription": "Commit name and email per GitHub login, e.g. `{\"octocat\": {\"name\": \"Mona\", \"email\": \"mona@example.com\"}}`. Set them from the status bar menu.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": { "name": { "type": "string" }, "email": { "type": "string" } }
+          }
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test",
+    "package": "sh scripts/package.sh"
+  }
+}
