@@ -17,11 +17,34 @@ A repo's account is decided in three places that drift apart:
 - **Status bar**: the login the repo pushes as. Amber with a warning when gh is signed in as someone else, the
   commit email isn't that login's, or GitHub refuses the alias's key. The tooltip lists the details.
 - **Click it** for:
+  - *Set this project's account…*: writes a `.github-account` file (below) and makes origin, the commit
+    identity and gh all use that account.
+  - *Use … everywhere in this project*: the same fix again whenever something has drifted from the file.
   - *Switch gh to …*: `gh auth switch` to the repo's account (offered when they differ).
   - *Commit as … in this repo*: sets `user.name` and `user.email` in the repo's own config, never the global one.
   - *Push this repo as…*: points `origin` at the SSH alias whose key belongs to the chosen login.
   - *Commit name and email for …*: remembered per login (`githubAccounts.identities` in your user settings).
   - *Switch gh account…*, *Test SSH hosts* (`ssh -T` each alias), *Sign in another gh account*, *Open SSH config*.
+
+## Project account
+
+A `.github-account` file in a repo's root names the account the project uses:
+
+```json
+{
+  "account": "octocat",
+  "name": "Mona Lisa",
+  "email": "mona@example.com"
+}
+```
+
+`name` and `email` are optional; without them the identity saved for that login is used. With the file:
+
+- the status bar shows the project's account and warns when origin, the commit identity or gh disagree with it;
+- gh, which has one account for the whole laptop, switches to it whenever that window gains focus
+  (`githubAccounts.switchGhForProject`, on by default);
+- the file is added to the repo's `.git/info/exclude`, since logins are personal. To share it with the
+  team, take that line out and commit it.
 
 It finds the accounts itself: the aliases in `~/.ssh/config` whose `HostName` is `github.com` or
 `ssh.github.com` (plus `github.com`), each tested once with `ssh -T` to learn its login, and the accounts

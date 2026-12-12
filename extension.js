@@ -93,7 +93,13 @@ class Accounts {
       run('git', ['config', 'user.email'], root),
       run('git', ['config', 'user.name'], root),
     ]);
-    return { root, remote: remote.ok ? remote.out.trim() : '', email: email.out.trim(), name: name.out.trim() };
+    return {
+      root,
+      remote: remote.ok ? remote.out.trim() : '',
+      email: email.out.trim(),
+      name: name.out.trim(),
+      project: readProject(root),
+    };
   }
 
   async refresh({ gh = false } = {}) {
@@ -104,9 +110,30 @@ class Accounts {
     await this.readGh(gh);
     this.repo = await this.readRepo();
     this.state = this.repo
-      ? parse.judge(this.repo, { active: this.gh.active, tokenFromEnv: Boolean(process.env.GH_TOKEN) }, this.logins, this.identities)
+      ? parse.judge(this.repo, { active: this.gh.active, tokenFromEnv: Boolean(process.env.GH_TOKEN) }, this.logins,
+        this.identities, this.repo.project)
       : null;
     this.render();
+    await this.followProject();
+  }
+
+  /** gh is one setting for the whole laptop: in a project with a file, switch it to the project's account on focus. */
+  async followProject() {
+    const account = this.repo?.project?.account;
+    const settings = vscode.workspace.getConfiguration('githubAccounts');
+    if (!account || !settings.get('switchGhForProject', true) || !vscode.window.state.focused || process.env.GH_TOKEN) return;
+    if (!this.gh.active || parse.same(this.gh.active, account)) return;
+    if (!this.gh.accounts.some(a => a.ok && parse.same(a.login, account))) return; // the menu offers to sign in
+    const attempt = `${account}<-${this.gh.active}`;
+    if (this.failedSwitch === attempt) return; // don't repeat an error on every focus
+    const r = await run('gh', ['auth', 'switch', '--hostname', 'github.com', '--user', account]);
+    if (!r.ok) {
+      this.failedSwitch = attempt;
+      return void vscode.window.showErrorMessage(`gh auth switch to ${account}: ${firstLine(r.err)}`);
+    }
+    this.failedSwitch = null;
+    vscode.window.setStatusBarMessage(`gh switched to ${account} for ${path.basename(this.repo.root)}`, 4000);
+    await this.refresh({ gh: true });
   }
 
   render() {
@@ -114,15 +141,18 @@ class Accounts {
     const tip = new vscode.MarkdownString('', true);
     tip.supportThemeIcons = true;
     const ghLine = this.gh.error ? `gh: ${this.gh.error}` : `gh signed in as **${this.gh.active ?? 'nobody'}**`;
+    const project = this.repo?.project?.account
+      ? `\n\nProject account: **${this.repo.project.account}** (${parse.PROJECT_FILE})` : '';
     if (!s?.login) {
-      this.item.text = `$(github) ${this.gh.active ?? 'gh'}`;
+      this.item.text = `$(github) ${s?.want ?? this.repo?.project?.account ?? this.gh.active ?? 'gh'}`;
       this.item.backgroundColor = s?.problems.length ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
-      tip.appendMarkdown(`${s?.problems.join('\n\n') ?? (this.repo ? 'No GitHub remote named origin' : 'No git repo open')}\n\n${ghLine}`);
+      tip.appendMarkdown(`${s?.problems.join('\n\n') || (this.repo ? 'No GitHub remote named origin' : 'No git repo open')}`);
+      tip.appendMarkdown(`${project}\n\n${ghLine}`);
     } else {
       const warn = s.problems.length > 0;
-      this.item.text = `$(${warn ? 'warning' : 'github'}) ${s.login}`;
+      this.item.text = `$(${warn ? 'warning' : 'github'}) ${s.want}`;
       this.item.backgroundColor = warn ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
-      tip.appendMarkdown(`**${s.remote.owner}/${s.remote.repo}** pushes as **${s.login}** over ${s.via}\n\n`);
+      tip.appendMarkdown(`**${s.remote.owner}/${s.remote.repo}** pushes as **${s.login}** over ${s.via}${project}\n\n`);
       tip.appendMarkdown(`Commits: ${this.repo.name || '(no name)'} <${this.repo.email || 'no email'}>\n\n${ghLine}`);
       if (warn) tip.appendMarkdown(`\n\n---\n\n$(warning) ${s.problems.join('\n\n$(warning) ')}`);
     }
@@ -140,16 +170,28 @@ class Accounts {
   async menu() {
     await this.refresh({ gh: true });
     const s = this.state;
-    const login = s?.login;
-    const identity = login ? parse.identityOf(this.identities, login) : null;
+    const login = s?.want;
+    const account = this.repo?.project?.account;
+    const identity = login ? this.identityFor(login) : null;
     const items = [];
     const add = (label, detail, action) => items.push({ label, detail, action });
+    if (account && s.problems.length) {
+      add(`$(check-all) Use ${account} everywhere in this project`, 'origin, commit name and email, gh', () => this.applyProject(account));
+    }
     if (login && this.gh.active && !parse.same(this.gh.active, login) && this.gh.accounts.some(a => parse.same(a.login, login))) {
       add(`$(arrow-swap) Switch gh to ${login}`, `gh is signed in as ${this.gh.active}`, () => this.switchGh(login));
     }
     if (login && identity?.email && !parse.same(this.repo.email, identity.email)) {
       add(`$(person) Commit as ${identity.email} in this repo`, `now ${this.repo.email || 'no email'}`, () => this.useIdentity(login));
     }
+    if (this.repo) {
+      add(`$(pin) ${account ? 'Change' : 'Set'} this project's account…`,
+        account ? `${account}, in ${parse.PROJECT_FILE}` : `remembered in ${parse.PROJECT_FILE}, gh follows it`, () => this.setProject());
+    }
+    if (this.repo?.project) {
+      add(`$(go-to-file) Open ${parse.PROJECT_FILE}`, this.repo.project.error ?? '', () => this.openProjectFile());
+    }
+    if (account) add('$(close) Stop using a project account', `deletes ${parse.PROJECT_FILE}`, () => this.removeProject());
     if (s?.remote) add('$(repo-push) Push this repo as…', `origin: ${this.repo.remote}`, () => this.pushAs());
     if (login) {
       add(`$(edit) Commit name and email for ${login}…`, identity ? `${identity.name} <${identity.email}>` : 'not set',
@@ -184,20 +226,105 @@ class Accounts {
     const pick = await vscode.window.showQuickPick(
       aliases.map(([alias, login]) => ({ label: login, description: `SSH host ${alias}`, alias })),
       { placeHolder: `Push ${this.state.remote.owner}/${this.state.remote.repo} as` });
-    if (!pick) return;
-    const url = parse.sshRemote(pick.alias, this.state.remote.owner, this.state.remote.repo);
-    if (url !== this.repo.remote) {
-      const r = await run('git', ['remote', 'set-url', 'origin', url], this.repo.root);
-      if (!r.ok) return void vscode.window.showErrorMessage(`git remote set-url: ${firstLine(r.err)}`);
-      vscode.window.showInformationMessage(`origin: ${this.repo.remote} → ${url}`);
-    }
+    if (!pick || !(await this.setRemote(pick.alias))) return;
     await this.refresh({ gh: true });
-    const identity = parse.identityOf(this.identities, pick.label);
+    const identity = this.identityFor(pick.label);
     if (!identity) await this.editIdentity(pick.label);
     else if (!parse.same(this.repo.email, identity.email)) await this.useIdentity(pick.label);
   }
 
-  async editIdentity(login) {
+  /** Point origin at owner/repo through an SSH alias; false when git refused. */
+  async setRemote(alias) {
+    const url = parse.sshRemote(alias, this.state.remote.owner, this.state.remote.repo);
+    if (url === this.repo.remote) return true;
+    const r = await run('git', ['remote', 'set-url', 'origin', url], this.repo.root);
+    if (!r.ok) {
+      vscode.window.showErrorMessage(`git remote set-url: ${firstLine(r.err)}`);
+      return false;
+    }
+    vscode.window.showInformationMessage(`origin: ${this.repo.remote} → ${url}`);
+    return true;
+  }
+
+  identityFor(login) {
+    return parse.identityFor(this.identities, login, this.repo?.project);
+  }
+
+  /** Write the project file for a chosen login, keep it out of commits, and apply it. */
+  async setProject() {
+    const logins = this.knownLogins();
+    if (logins.length === 0) return void vscode.window.showWarningMessage('No account found: sign in with gh or add an SSH host');
+    const current = this.repo.project?.account;
+    const pick = await vscode.window.showQuickPick(
+      logins.map(login => ({ label: login, description: parse.same(login, current) ? 'current' : '' })),
+      { placeHolder: `Account for ${path.basename(this.repo.root)}` });
+    if (!pick) return;
+    const file = path.join(this.repo.root, parse.PROJECT_FILE);
+    let text = parse.projectText(pick.label);
+    const old = this.repo.project?.account ? this.repo.project : null;
+    if (old) text = `${JSON.stringify({ ...old, account: pick.label }, null, 2)}\n`; // keep a name or email set by hand
+    fs.writeFileSync(file, text);
+    await this.excludeProjectFile();
+    await this.refresh();
+    await this.applyProject(pick.label);
+  }
+
+  /** Logins are personal, so the file stays out of commits unless the repo already tracks or ignores it. */
+  async excludeProjectFile() {
+    const root = this.repo.root;
+    const tracked = await run('git', ['ls-files', '--error-unmatch', parse.PROJECT_FILE], root);
+    const ignored = await run('git', ['check-ignore', '-q', parse.PROJECT_FILE], root);
+    if (tracked.ok || ignored.ok) return;
+    const exclude = await run('git', ['rev-parse', '--git-path', 'info/exclude'], root);
+    if (!exclude.ok) return;
+    const target = path.resolve(root, exclude.out.trim());
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const text = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
+    fs.writeFileSync(target, `${text}${text && !text.endsWith('\n') ? '\n' : ''}/${parse.PROJECT_FILE}\n`);
+  }
+
+  /** Make origin, the commit identity and gh all use the project's account. */
+  async applyProject(account) {
+    const done = [];
+    const todo = [];
+    if (this.state?.remote && !parse.same(this.state.login, account)) {
+      const alias = Object.entries(this.logins).find(([, login]) => parse.same(login, account))?.[0];
+      if (!alias) todo.push(`no SSH host signs in as ${account} (add one to ${SSH_CONFIG}, then "Test SSH hosts")`);
+      else if (await this.setRemote(alias)) done.push(`origin uses ${alias}`);
+    }
+    if (!this.identityFor(account)) await this.editIdentity(account, { apply: false });
+    const identity = this.identityFor(account);
+    if (identity && (!parse.same(this.repo.email, identity.email) || this.repo.name !== identity.name)) {
+      if (await this.writeIdentity(identity)) done.push(`commits by ${identity.name} <${identity.email}>`);
+    }
+    if (process.env.GH_TOKEN) todo.push('GH_TOKEN is set, so gh ignores account switches');
+    else if (!parse.same(this.gh.active, account)) {
+      if (!this.gh.accounts.some(a => a.ok && parse.same(a.login, account))) todo.push(`gh isn't signed in as ${account}`);
+      else {
+        const r = await run('gh', ['auth', 'switch', '--hostname', 'github.com', '--user', account]);
+        if (r.ok) done.push(`gh signed in as ${account}`);
+        else todo.push(`gh auth switch: ${firstLine(r.err)}`);
+      }
+    }
+    await this.refresh({ gh: true });
+    const name = path.basename(this.repo.root);
+    if (todo.length) vscode.window.showWarningMessage(`${name} uses ${account}. Still to do: ${todo.join('; ')}`);
+    else vscode.window.showInformationMessage(`${name} uses ${account}${done.length ? `: ${done.join(', ')}` : ''}`);
+  }
+
+  async removeProject() {
+    const yes = await vscode.window.showWarningMessage(
+      `Delete ${parse.PROJECT_FILE}? origin and the commit identity stay as they are.`, { modal: true }, 'Delete');
+    if (!yes) return;
+    fs.rmSync(path.join(this.repo.root, parse.PROJECT_FILE), { force: true });
+    await this.refresh();
+  }
+
+  async openProjectFile() {
+    await vscode.window.showTextDocument(vscode.Uri.file(path.join(this.repo.root, parse.PROJECT_FILE)));
+  }
+
+  async editIdentity(login, { apply = true } = {}) {
     const current = parse.identityOf(this.identities, login) ?? {};
     const name = await vscode.window.showInputBox({ title: `Commit name for ${login}`, value: current.name ?? this.repo?.name ?? '' });
     if (name === undefined) return;
@@ -212,22 +339,31 @@ class Accounts {
     identities[login] = { name, email };
     await vscode.workspace.getConfiguration('githubAccounts').update('identities', identities, vscode.ConfigurationTarget.Global);
     await this.refresh();
-    if (this.state?.login && parse.same(this.state.login, login) && !parse.same(this.repo.email, email)) {
-      const yes = await vscode.window.showInformationMessage(`Commit as ${email} in this repo?`, 'Yes');
+    const identity = this.identityFor(login);
+    if (apply && parse.same(this.state?.want, login) && !parse.same(this.repo.email, identity.email)) {
+      const yes = await vscode.window.showInformationMessage(`Commit as ${identity.email} in this repo?`, 'Yes');
       if (yes) await this.useIdentity(login);
     }
   }
 
   /** Set the login's name and email in this repo's own git config (never the global one). */
   async useIdentity(login) {
-    const identity = parse.identityOf(this.identities, login);
+    const identity = this.identityFor(login);
+    if (!(await this.writeIdentity(identity))) return;
+    await this.refresh();
+    vscode.window.showInformationMessage(`Commits in ${path.basename(this.repo.root)} use ${identity.name} <${identity.email}>`);
+  }
+
+  async writeIdentity(identity) {
     for (const [key, value] of [['user.name', identity.name], ['user.email', identity.email]]) {
       if (!value) continue;
       const r = await run('git', ['config', '--local', key, value], this.repo.root);
-      if (!r.ok) return void vscode.window.showErrorMessage(`git config ${key}: ${firstLine(r.err)}`);
+      if (!r.ok) {
+        vscode.window.showErrorMessage(`git config ${key}: ${firstLine(r.err)}`);
+        return false;
+      }
     }
-    await this.refresh();
-    vscode.window.showInformationMessage(`Commits in ${path.basename(this.repo.root)} use ${identity.name} <${identity.email}>`);
+    return true;
   }
 
   async showHosts() {
@@ -261,6 +397,21 @@ class Accounts {
   }
 }
 
+/** The repo's project file: parse.parseProject's result, {error} when it is broken, null without one. */
+function readProject(root) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, parse.PROJECT_FILE), 'utf8');
+  } catch (error) {
+    return error.code === 'ENOENT' ? null : { error: `${parse.PROJECT_FILE}: ${error.message}` };
+  }
+  try {
+    return parse.parseProject(text);
+  } catch (error) {
+    return { error: error.message };
+  }
+}
+
 function ghSummary(gh) {
   return gh.accounts.map(a => (a.active ? `${a.login} (active)` : a.login)).join(', ');
 }
@@ -273,6 +424,8 @@ function activate(context) {
     vscode.commands.registerCommand('githubAccounts.menu', () => accounts.menu()),
     vscode.commands.registerCommand('githubAccounts.testHosts', () => accounts.showHosts()),
     vscode.commands.registerCommand('githubAccounts.switchGh', () => accounts.readGh(true).then(() => accounts.pickGh())),
+    vscode.commands.registerCommand('githubAccounts.setProject', () => accounts.refresh().then(() => accounts.repo
+      ? accounts.setProject() : vscode.window.showWarningMessage('Open a folder in a git repo first'))),
     vscode.commands.registerCommand('githubAccounts.pushAs', () => accounts.refresh().then(() => accounts.state?.remote
       ? accounts.pushAs() : vscode.window.showWarningMessage('This folder has no origin remote on GitHub'))),
     vscode.window.onDidChangeActiveTextEditor(() => refresh()),
@@ -281,9 +434,11 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration(e => e.affectsConfiguration('githubAccounts') && refresh()),
   );
   // git config and remotes change outside VS Code too (a terminal, another tool)
-  const watcher = vscode.workspace.createFileSystemWatcher('**/.git/config');
-  watcher.onDidChange(() => refresh());
-  context.subscriptions.push(watcher);
+  for (const glob of ['**/.git/config', `**/${parse.PROJECT_FILE}`]) {
+    const watcher = vscode.workspace.createFileSystemWatcher(glob);
+    for (const on of ['onDidChange', 'onDidCreate', 'onDidDelete']) watcher[on](() => refresh());
+    context.subscriptions.push(watcher);
+  }
   refresh({ gh: true });
 }
 

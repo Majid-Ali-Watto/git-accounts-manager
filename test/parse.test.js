@@ -101,3 +101,43 @@ test('judge: an HTTPS URL that names its user pushes as that user', () => {
   assert.equal(r.via, 'HTTPS as Me');
   assert.deepEqual(r.problems, ['gh is signed in as office-me, this repo pushes as Me']);
 });
+
+test('parseProject reads the project file and says what is wrong with it', () => {
+  assert.deepEqual(p.parseProject(p.projectText('Me')), { account: 'Me' });
+  assert.deepEqual(p.parseProject('{"account": "office-me", "name": " Me ", "email": "me@office.example"}'),
+    { account: 'office-me', name: 'Me', email: 'me@office.example' });
+  assert.throws(() => p.parseProject('account: Me'), /isn't JSON/);
+  assert.throws(() => p.parseProject('{"account": "bad login!"}'), /needs "account"/);
+  assert.throws(() => p.parseProject('[]'), /needs "account"/);
+  assert.throws(() => p.parseProject('{"account": "Me", "email": "nope"}'), /isn't an email/);
+});
+
+test('judge: the project file decides the account, and its identity wins', () => {
+  const project = { account: 'office-me', email: 'me@office.example' };
+  const r = p.judge({ remote: 'git@github-personal:Org/x.git', email: 'me@home.example', name: 'Me' },
+    { active: 'Me' }, logins, identities, project);
+  assert.equal(r.login, 'Me');
+  assert.equal(r.want, 'office-me');
+  assert.deepEqual(r.problems, [
+    'This project uses office-me, origin pushes as Me',
+    'gh is signed in as Me, this project uses office-me',
+    'Commits use me@home.example, office-me uses me@office.example',
+  ]);
+  const ok = p.judge({ remote: 'git@github-work:Org/x.git', email: 'me@office.example', name: 'Me' },
+    { active: 'office-me' }, logins, identities, project);
+  assert.deepEqual(ok.problems, []);
+});
+
+test('judge: a broken project file, and one in a repo without a GitHub remote', () => {
+  const broken = p.judge({ remote: 'git@github-personal:Me/x.git', email: 'me@home.example' }, { active: 'Me' }, logins,
+    identities, { error: '.github-account isn\'t JSON' });
+  assert.deepEqual(broken.problems, ['.github-account isn\'t JSON']);
+  const none = p.judge({ remote: '', email: '' }, { active: 'Me' }, logins, identities, { account: 'Me' });
+  assert.deepEqual(none.problems, ['This project uses Me, but it has no GitHub remote named origin']);
+});
+
+test('identityFor merges the project file over the saved identity', () => {
+  assert.deepEqual(p.identityFor(identities, 'ME', { account: 'Me', email: 'x@y.z' }), { name: 'Me', email: 'x@y.z' });
+  assert.deepEqual(p.identityFor(identities, 'Me', { account: 'office-me', email: 'x@y.z' }), identities.me);
+  assert.equal(p.identityFor(identities, 'nobody', null), null);
+});
