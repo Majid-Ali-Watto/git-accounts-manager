@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const os = require('os');
 const path = require('path');
-const { SSH_CONFIG } = require('../constants');
+const { SETTINGS, SSH_CONFIG } = require('../constants');
 const identity = require('../actions/identity');
 const ghAccount = require('../actions/ghAccount');
 const sshHosts = require('../actions/sshHosts');
@@ -12,21 +12,36 @@ const { cloneAs } = require('../actions/clone');
 const { addAccount } = require('../setup');
 const { repoRows } = require('./menuRepo');
 
-/** Refresh, show the menu and run the chosen row's (or row button's) action. */
+/**
+ * Show the menu at once from the current state (kept fresh by the extension's own events), re-read gh in the
+ * background (`gh auth status` asks GitHub and can take seconds) and update the rows if that changed anything.
+ * Runs the chosen row's (or row button's) action.
+ */
 async function showMenu(accounts) {
-  await accounts.refresh({ gh: true });
   const picker = vscode.window.createQuickPick();
-  picker.title = `Git Accounts Manager${accounts.repo ? ` · ${path.basename(accounts.repo.root)}` : ''}`;
   picker.matchOnDescription = true;
   picker.matchOnDetail = true;
-  picker.items = menuItems(accounts);
-  picker.placeholder = placeholder(accounts);
+  let shown = '';
+  let closed = false;
+  const fill = () => {
+    if (closed) return;
+    const items = menuItems(accounts);
+    const key = JSON.stringify([placeholder(accounts), items.map(i => [i.label, i.detail])]);
+    if (key === shown) return; // unchanged: leave the rows (and the user's selection) alone
+    shown = key;
+    picker.title = `Git Accounts Manager${accounts.repo ? ` · ${path.basename(accounts.repo.root)}` : ''}`;
+    picker.items = items;
+    picker.placeholder = placeholder(accounts);
+  };
+  fill();
+  accounts.refresh({ gh: true }).then(fill, error => console.error(SETTINGS, error));
   const chosen = await new Promise(resolve => {
     picker.onDidAccept(() => resolve(picker.selectedItems[0]?.action));
     picker.onDidTriggerItemButton(e => resolve(e.button.action));
     picker.onDidHide(() => resolve(null));
     picker.show();
   });
+  closed = true;
   picker.dispose();
   if (chosen) await chosen();
 }

@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The account menu opens at once. It used to wait for `gh auth status`, which asks GitHub and can take seconds; the menu
+  now shows the current state and updates its rows if gh reports something different.
+
 ## [0.1.0] - 2026-12-13
 
 First release.
