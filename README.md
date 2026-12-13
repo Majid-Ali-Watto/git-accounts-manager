@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager"><img src="https://img.shields.io/visual-studio-marketplace/v/majid-ali-watto.git-accounts-manager?label=Marketplace" alt="Marketplace version"></a>
-  <a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager"><img src="https://img.shields.io/visual-studio-marketplace/i/majid-ali-watto.git-accounts-manager" alt="Installs"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager"><img src="https://vsmarketplacebadges.dev/version/majid-ali-watto.git-accounts-manager.svg?label=Marketplace" alt="Marketplace version"></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=majid-ali-watto.git-accounts-manager"><img src="https://vsmarketplacebadges.dev/installs/majid-ali-watto.git-accounts-manager.svg" alt="Installs"></a>
   <a href="https://open-vsx.org/extension/majid-ali-watto/git-accounts-manager"><img src="https://img.shields.io/open-vsx/v/majid-ali-watto/git-accounts-manager?label=Open%20VSX" alt="Open VSX version"></a>
   <a href="https://github.com/Majid-Ali-Watto/git-accounts-manager/actions/workflows/ci.yml"><img src="https://github.com/Majid-Ali-Watto/git-accounts-manager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
