@@ -118,7 +118,9 @@ extension loaded from source. Run **Developer: Reload Window** in that window af
 
 1. Bump `version` in `package.json` and move the **Unreleased** changelog entries under the new version.
 2. Run `npm test && npm run package`.
-3. Tag `vX.Y.Z`, push the tag, and attach the `.vsix` to a GitHub release.
-4. Publish: upload the `.vsix` at https://marketplace.visualstudio.com/manage (publisher `majid-ali-watto`), or run
-   `npx @vscode/vsce publish --packagePath <file>.vsix`. The README's relative links and images are rewritten
-   to the GitHub repo when packaging, so push `images/` before publishing.
+3. Push `main` (with `images/`: the README's relative links and images are rewritten to the GitHub repo when
+   packaging), then publish a GitHub release tagged `vX.Y.Z`.
+4. The release runs `.github/workflows/publish.yml`. It checks that the tag matches `package.json`, tests, packages,
+   attaches the `.vsix` to the release and publishes it to the Visual Studio Marketplace with trusted publishing
+   (OIDC, no token). The Marketplace policy (publisher `majid-ali-watto`, Trusted Publishing tab) names this repo and
+   `publish.yml`. Open VSX is not covered: upload the `.vsix` there yourself.

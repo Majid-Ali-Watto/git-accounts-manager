@@ -1,0 +1,45 @@
+name: Publish
+
+# Publishes to the Visual Studio Marketplace with trusted publishing (OIDC), so no token is stored.
+# The Marketplace policy names this repo and this file (publish.yml); rename one and you must update the other.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the .vsix to the release
+      id-token: write # request the OIDC token that vsce exchanges for a Marketplace session
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # vsce 4 needs Node 22 or later
+      - name: Check the tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Release tag $TAG does not match package.json version v$version"
+            exit 1
+          fi
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+      - name: Test
+        run: npm test
+      - name: Package
+        id: package
+        run: echo "vsix=$(npm run --silent package)" >> "$GITHUB_OUTPUT"
+      - name: Attach the .vsix to the release
+        run: gh release upload "$TAG" "$VSIX" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          VSIX: ${{ steps.package.outputs.vsix }}
+      - name: Publish to the Visual Studio Marketplace
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$VSIX"
+        env:
+          VSIX: ${{ steps.package.outputs.vsix }}
