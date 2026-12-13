@@ -121,6 +121,8 @@ extension loaded from source. Run **Developer: Reload Window** in that window af
 3. Push `main` (with `images/`: the README's relative links and images are rewritten to the GitHub repo when
    packaging), then publish a GitHub release tagged `vX.Y.Z`.
 4. The release runs `.github/workflows/publish.yml`. It checks that the tag matches `package.json`, tests, packages,
-   attaches the `.vsix` to the release and publishes it to the Visual Studio Marketplace with trusted publishing
-   (OIDC, no token). The Marketplace policy (publisher `majid-ali-watto`, Trusted Publishing tab) names this repo and
-   `publish.yml`. Open VSX is not covered: upload the `.vsix` there yourself.
+   attaches the `.vsix` to the release and publishes it to the Visual Studio Marketplace and Open VSX with trusted
+   publishing (OIDC, no token). Each registry has a trusted publisher entry naming owner `Majid-Ali-Watto`, repo
+   `git-accounts-manager` and workflow `publish.yml`: the Marketplace on publisher `majid-ali-watto`'s Trusted
+   Publishing tab, Open VSX under Settings → Trusted Publishers for namespace `majid-ali-watto`. A failed run can be
+   re-run: a version that is already published is skipped.

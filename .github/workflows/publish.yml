@@ -1,7 +1,8 @@
 name: Publish
 
-# Publishes to the Visual Studio Marketplace with trusted publishing (OIDC), so no token is stored.
-# The Marketplace policy names this repo and this file (publish.yml); rename one and you must update the other.
+# Publishes each GitHub release to the Visual Studio Marketplace and Open VSX with trusted publishing (OIDC), so no
+# token is stored. Both registries' trusted publisher entries name this repo and this file (publish.yml); rename one
+# and you must update the others. Actions are pinned to commit SHAs because this job can publish.
 on:
   release:
     types: [published]
@@ -13,10 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # attach the .vsix to the release
-      id-token: write # request the OIDC token that vsce exchanges for a Marketplace session
+      id-token: write # request the OIDC tokens that vsce and ovsx exchange for short-lived publishing tokens
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22 # vsce 4 needs Node 22 or later
       - name: Check the tag matches package.json
@@ -39,7 +42,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
           VSIX: ${{ steps.package.outputs.vsix }}
+      # --skip-duplicate: re-running after a later step failed doesn't fail on a version already published.
       - name: Publish to the Visual Studio Marketplace
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$VSIX"
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath "$VSIX"
+        env:
+          VSIX: ${{ steps.package.outputs.vsix }}
+      - name: Publish to Open VSX
+        run: npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate --packagePath "$VSIX"
         env:
           VSIX: ${{ steps.package.outputs.vsix }}

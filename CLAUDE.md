@@ -13,6 +13,8 @@ servers. It runs `git`, `ssh` and `gh` and reads `~/.ssh/config` (with Includes)
 - `npm test`: unit tests (`node --test`, runs everything under `test/`)
 - `npm run package`: builds `git-accounts-manager-<version>.vsix` with `scripts/package.sh` (needs `zip`, not vsce)
 - Manual testing: press F5 in VS Code (`.vscode/launch.json`). There are no automated tests of the VS Code UI.
+- Releasing: a GitHub release tagged `vX.Y.Z` runs `.github/workflows/publish.yml`, which publishes to the Visual
+  Studio Marketplace and Open VSX with trusted publishing (steps in `CONTRIBUTING.md`). Never add registry tokens.
 
 ## Layout
 
