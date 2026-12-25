@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
+const { diskPath } = require('../../src/core/common');
 const { parseProject, projectText, folderProject } = require('../../src/core/project');
 
 test('parseProject reads the project file and says what is wrong with it', () => {
@@ -30,4 +31,13 @@ test('folderProject picks the longest folder rule that contains the repo', () =>
   assert.equal(folderProject(rules, path.join(home, 'workshop'), home), null);
   assert.match(folderProject(rules, path.join(home, 'bad'), home).error, /Folder rule for ~\/bad/);
   assert.equal(folderProject(undefined, home, home), null);
+});
+
+test('folderProject ignores case on Windows, like its file system', { skip: process.platform !== 'win32' && 'Windows paths' }, () => {
+  assert.equal(folderProject({ 'c:\\Work': 'me' }, 'C:\\work\\app', 'C:\\Users\\me').account, 'me');
+  assert.equal(folderProject({ '~/Work': 'me' }, 'C:\\Users\\me\\work\\app', 'c:\\users\\me').account, 'me');
+});
+
+test('diskPath writes only the drive letter as git does', () => {
+  assert.deepEqual(['c:\\a\\b', 'c:/a', 'D:\\a', '/c:/a', 'c:name'].map(diskPath), ['C:\\a\\b', 'C:/a', 'D:\\a', '/c:/a', 'c:name']);
 });

@@ -55,10 +55,12 @@ function ruleProject(value, folder) {
  * Returns ruleProject's result with {folder}, or null.
  */
 function folderProject(rules, root, home) {
-  const expand = folder => path.resolve(folder.replace(/^~(?=$|[\\/])/, home));
+  const comparable = file => (process.platform === 'win32' ? file.toLowerCase() : file);
+  const expand = folder => comparable(path.resolve(folder.replace(/^~(?=$|[\\/])/, home)));
+  const repo = comparable(root);
   const match = Object.keys(rules ?? {})
     .map(folder => ({ folder, full: expand(folder) }))
-    .filter(({ full }) => root === full || root.startsWith(full.endsWith(path.sep) ? full : full + path.sep))
+    .filter(({ full }) => repo === full || repo.startsWith(full.endsWith(path.sep) ? full : full + path.sep))
     .sort((a, b) => b.full.length - a.full.length)[0];
   return match ? { ...ruleProject(rules[match.folder], match.folder), folder: match.folder } : null;
 }

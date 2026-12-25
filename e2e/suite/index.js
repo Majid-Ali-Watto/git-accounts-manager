@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
 
-const workspace = vscode.workspace.workspaceFolders[0].uri.fsPath;
+const workspace = vscode.workspace.workspaceFolders[0].uri.fsPath.replace(/^[a-z]:/, drive => drive.toUpperCase()); // as git writes it
 const at = (...parts) => path.join(workspace, ...parts);
 const git = (...args) => spawnSync('git', args, { cwd: at('one'), encoding: 'utf8' });
 const me = { host: 'github.com', login: 'me' };
@@ -39,7 +39,7 @@ const steps = {
     await accounts.testHosts();
     for (const name of ['me', 'work']) await accounts.remember(`gh-${name}`, name);
     await vscode.window.showTextDocument(vscode.Uri.file(at('one', 'readme.txt')));
-    await until(() => accounts.repo?.root === at('one'), 'the open file\'s repo');
+    await until(() => accounts.repo?.root === at('one'), 'the open file\'s repo').catch(error => assert.fail(`${error.message}: ${accounts.repo?.root}, not ${at('one')}`));
     await accounts.update();
     assert.equal(accounts.state.account?.login, 'work');
     assert.equal(accounts.state.problems[0], 'This project uses me, origin pushes as work');
@@ -88,6 +88,7 @@ const steps = {
 };
 
 exports.run = async () => {
+  console.log('suite started');
   const state = {};
   for (const [name, step] of Object.entries(steps)) {
     try {

@@ -137,11 +137,11 @@ test('judge: gh on a GitHub Enterprise server is compared with that server\'s ac
 });
 
 test('judge: signing, unpushed commits and the guard', () => {
-  const signers = { me: { ...identities.me, signingKey: '~/.ssh/me.pub' }, work: { name: 'W', email: 'w@x.example', signingKey: 'ABCDEF0123456789' } };
+  const signers = { me: { ...identities.me, signingKey: '~/.ssh/me.pub' }, work: { name: 'W', email: 'w@x.example', signingKey: 'AAAA0000AAAA0000' } };
   const commits = [{ sha: '1', name: 'W', email: 'W@x.example' }, { sha: '2', name: 'Someone', email: 's@x.example' }, { sha: '3', name: 'Me', email: 'old@x.example' }];
   const r = judge({ remote: 'git@github-personal:Me/x.git', email: 'me@home.example', name: 'Me', commits, guard: false,
-    signing: { key: 'abcdef0123456789', format: 'openpgp', sign: true } }, ctx(gh('Me'), { identities: signers }));
-  assert.deepEqual(r.problems, ['Commits are signed with abcdef0123456789, Me signs with ~/.ssh/me.pub',
+    signing: { key: 'aaaa0000aaaa0000', format: 'openpgp', sign: true } }, ctx(gh('Me'), { identities: signers }));
+  assert.deepEqual(r.problems, ['Commits are signed with aaaa0000aaaa0000, Me signs with ~/.ssh/me.pub',
     'The commit and push guard is on, but it isn\'t in this repo\'s hooks']);
   assert.deepEqual(r.commits.map(c => c.sha), ['1', '3']); // someone else's commit is left alone
 });

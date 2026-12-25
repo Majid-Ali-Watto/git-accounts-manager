@@ -29,7 +29,7 @@ async function findRoot(lastRoot) {
   const folder = (uri && folderOf(uri)) ?? vscode.workspace.workspaceFolders?.[0];
   for (const cwd of [dir, last, folder?.uri.scheme === 'file' ? folder.uri.fsPath : null]) {
     const top = cwd ? await run('git', ['rev-parse', '--show-toplevel'], cwd) : { ok: false };
-    if (top.ok && top.out.trim()) return path.resolve(top.out.trim()); // git writes / on Windows too
+    if (top.ok && top.out.trim()) return core.diskPath(path.resolve(top.out.trim())); // git writes / on Windows too
   }
   return null;
 }
@@ -70,7 +70,7 @@ async function readRepo(folderRules, root) {
 }
 
 /** A path with the home folder as ~, the way identities keep key files. */
-const tilde = file => (file.startsWith(os.homedir() + path.sep) ? `~${file.slice(os.homedir().length)}` : file);
+const tilde = file => (core.diskPath(file).startsWith(core.diskPath(os.homedir()) + path.sep) ? `~${file.slice(os.homedir().length)}` : core.diskPath(file));
 
 /** The repo's .git-account file: parsed with {file}, {error, file} when broken, or null. */
 function readProject(root) {

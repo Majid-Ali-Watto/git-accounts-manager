@@ -42,6 +42,7 @@ All notable changes to this project are listed here. The format follows
 - An HTTPS remote is no longer taken for gh's account when gh isn't git's credential helper.
 - Adding a second account no longer splits the first one's comment from its block in `~/.ssh/config`, which kept **Remove an
   account…** from finding it. Blocks already split are recognised.
+- Folder rules on Windows match whatever the case of the drive letter and folder names.
 - Naming two SSH hosts quickly after each other no longer loses one of the names.
 - origin's push URL (`remote.origin.pushurl`) decides which account a repo pushes as, and is the one that gets changed.
 - A malformed user name in origin's URL no longer stops every refresh.

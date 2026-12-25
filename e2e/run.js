@@ -33,6 +33,14 @@ for (const name of ['one', 'two']) {
 write('w/one/readme.txt', 'x\n');
 
 const headless = process.env.HEADLESS ? ['--ozone-platform=headless', '--disable-gpu'] : [];
+// a hang says nothing by itself: stop VS Code (test-electron does so on SIGINT) and show what the extension host logged
+const limit = setTimeout(() => {
+  console.error('✖ No result in 4 minutes');
+  const logs = fs.readdirSync(at('user', 'logs'), { recursive: true }).filter(file => /(exthost|renderer|main)\.log$/.test(file));
+  for (const file of logs) console.error(`--- ${file}\n${fs.readFileSync(at('user', 'logs', file), 'utf8').split('\n').slice(-40).join('\n')}`);
+  process.exitCode = 1;
+  process.emit('SIGINT');
+}, 4 * 60_000);
 runTests({
   vscodeExecutablePath: process.env.VSCODE_PATH, // an unpacked VS Code, instead of downloading one
   version: process.env.VSCODE_VERSION || 'stable',
@@ -40,8 +48,9 @@ runTests({
   extensionTestsPath: path.join(__dirname, 'suite'),
   extensionTestsEnv: env,
   launchArgs: [at('w'), `--user-data-dir=${at('user')}`, `--extensions-dir=${at('ext')}`, '--disable-extensions', '--skip-welcome', '--skip-release-notes',
+    '--use-mock-keychain', '--use-inmemory-secretstorage', // macOS asks about the keychain when the home folder has none
     ...(process.platform === 'linux' && process.env.CI ? ['--no-sandbox'] : []), ...headless],
 }).catch(error => {
   console.error(error.message);
   process.exitCode = 1;
-}).finally(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+}).finally(() => (clearTimeout(limit), fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })));

@@ -23,4 +23,7 @@ const isHost = text => typeof text === 'string' && HOST_RE.test(text);
 /** Whether text has a control character (a newline, for instance), which git config and ssh config can't take. */
 const hasControl = text => /[\u0000-\u001f\u007f]/.test(text);
 
-module.exports = { same, isLogin, isEmail, isHost, hasControl };
+/** A path from VS Code, which writes Windows drive letters in lower case, the way git writes it: C:\ instead of c:\. */
+const diskPath = file => file.replace(/^[a-z]:(?=[\\/])/, drive => drive.toUpperCase());
+
+module.exports = { same, isLogin, isEmail, isHost, hasControl, diskPath };

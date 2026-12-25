@@ -64,6 +64,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix e2e
       - name: Test in VS Code
         if: runner.os != 'Linux'
+        timeout-minutes: 8
         run: npm test --prefix e2e
       - name: Test in VS Code
         if: runner.os == 'Linux'

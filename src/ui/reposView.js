@@ -46,7 +46,7 @@ class ReposView {
     const { accounts } = this;
     await accounts.repoLoaded;
     await accounts.ghLoaded; // HTTPS pushes may use gh's account
-    const folders = (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => f.uri.fsPath);
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => core.diskPath(f.uri.fsPath));
     const roots = await findRepos(folders);
     const repos = [];
     const worker = async () => {
