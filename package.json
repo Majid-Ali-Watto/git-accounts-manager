@@ -2,7 +2,7 @@
   "name": "git-accounts-manager",
   "displayName": "Git Accounts Manager",
   "description": "%description%",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "majid-ali-watto",
   "license": "MIT",
   "icon": "media/icon.png",

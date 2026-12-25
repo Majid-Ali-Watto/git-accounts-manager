@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 - **Commit and push guard**: optional git hooks that refuse a commit with the wrong email, or a push as the wrong
   account, in any terminal.
