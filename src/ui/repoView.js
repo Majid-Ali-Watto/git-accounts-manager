@@ -1,8 +1,9 @@
 'use strict';
 // The "This Repo" view in the extension's own sidebar: the same rows as the menu's "This repo" section (origin,
-// commit identity, gh, project account), and the problems to fix. Clicking a row runs its action.
+// commit identity, gh, project account, guard), and the problems to fix. Clicking a row runs its action.
 
 const vscode = require('vscode');
+const { t } = require('../core');
 const { SETTINGS } = require('../constants');
 const { repoRows } = require('./menuRepo');
 
@@ -27,8 +28,9 @@ class RepoView {
     return node.item;
   }
 
-  getChildren(node) {
+  async getChildren(node) {
     if (node) return node.children ?? [];
+    await this.accounts.repoLoaded; // the view shows progress until then
     this.actions.clear();
     const nodes = [];
     repoRows(this.accounts, (label, detail, action) => nodes.push(this.rowNode(nodes.length, label, detail, action)));
@@ -56,9 +58,11 @@ class RepoView {
     item.id = `row:${icon}:${index}`;
     item.description = plainDetail;
     item.tooltip = `${text}\n${plainDetail}`;
-    const warn = /\$\((warning|error)\)/.test(detail ?? '');
+    // a row that needs attention gets the warning or error icon itself: colour alone is easy to miss, or can't be seen
+    const warn = /\$\((warning|error)\)/.exec(detail ?? '')?.[1];
     const ok = /\$\(check\)/.test(detail ?? '');
-    item.iconPath = new vscode.ThemeIcon(icon ?? 'circle-outline',
+    item.accessibilityInformation = { label: `${warn ? `${warn === 'error' ? t('Error') : t('Warning')}: ` : ''}${text}, ${plainDetail}`, role: 'treeitem' };
+    item.iconPath = new vscode.ThemeIcon(warn ?? icon ?? 'circle-outline',
       warn ? new vscode.ThemeColor('problemsWarningIcon.foreground') : ok ? new vscode.ThemeColor('testing.iconPassed') : undefined);
     const id = `${index}`;
     this.actions.set(id, action);

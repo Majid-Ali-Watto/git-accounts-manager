@@ -2,50 +2,61 @@
 // The state the extension shows: SSH hosts and the account each signs in as, gh's accounts, and the open repo.
 
 const vscode = require('vscode');
-const path = require('path');
 const core = require('./core');
 const gh = require('./lib/gh');
-const ssh = require('./lib/ssh');
 const { readAliases } = require('./lib/sshConfig');
 const { firstLine } = require('./lib/run');
-const { readRepo } = require('./repo');
+const { coalesce } = require('./lib/coalesce');
+const { activeDir, findRoot, readRepo } = require('./repo');
+const { testHosts, testChanged } = require('./hostTests');
+const { followProject } = require('./followProject');
+const { syncGuard } = require('./guardSync');
+const { Memory } = require('./memory');
+const { log } = require('./log');
 const { SETTINGS } = require('./constants');
 const statusBar = require('./ui/statusBar');
 
 const GH_EVERY_MS = 30_000; // `gh auth status` asks GitHub, so it is read at most this often
-const PROBES = 'sshProbes'; // global state: lower-case alias -> {ok, login} from the last `ssh -T`
 
-class Accounts {
+class Accounts extends Memory {
   constructor(context) {
-    this.context = context;
+    super(context);
     this.item = statusBar.create(`${SETTINGS}.menu`);
     this.changed = new vscode.EventEmitter();
-    this.onDidChange = this.changed.event; // fires after every refresh, for the accounts view
-    this.gh = { accounts: [], active: null, at: 0, error: '' };
-    this.repo = null; // {root, remote, email, name, project}
+    this.onDidChange = this.changed.event; // fires after every refresh, for the views
+    this.gh = { loaded: false, accounts: [], active: {}, error: '' }; // active: host -> login
+    this.ghAt = 0; // when gh was last read; 0 reads it at the next refresh
+    this.repo = null; // readRepo's
     this.state = null; // core.judge result
     this.endpoints = {}; // lower-case alias -> {alias, server, explicit, ok, login}
     this.testing = new Set(); // lower-case aliases being tested
-  }
-
-  get probes() {
-    return this.context.globalState.get(PROBES, {});
+    this.checkHosts = true; // compare every tested host's key with the one it had, at the next refresh
+    this.failedSwitch = null; // see followProject
+    this.keepGh = new Map(); // repo root -> gh's account ({host, login}) the user went back to with Undo there
+    /** Read the repo again and show it; quick, since it asks no server. */
+    this.update = coalesce(() => this.loadRepo());
+    this.loadGhOnce = coalesce(() => this.loadGh());
+    this.repoLoaded = new Promise(resolve => { this.markRepoLoaded = resolve; }); // for the views' first rows
+    this.ghLoaded = new Promise(resolve => { this.markGhLoaded = resolve; });
   }
 
   get settings() {
     return vscode.workspace.getConfiguration(SETTINGS);
   }
 
-  /** Commit name and email saved per account ("host/login"), from the user settings. */
+  /** Commit name, email and signing key saved per account ("host/login"), from the user settings. */
   get identities() {
     return this.settings.get('identities', {});
   }
 
-  /** Self-hosted servers from the settings (host -> kind), with bad entries left out. */
+  /** Self-hosted servers (host -> kind): GitHub Enterprise ones gh is signed in to, and the settings' without bad entries. */
   get selfHosted() {
     const entries = Object.entries(this.settings.get('selfHostedServers', {}) ?? {});
-    return Object.fromEntries(entries.filter(([host, kind]) => core.isHost(host) && core.SELF_HOSTED_KINDS.includes(kind))
-      .map(([host, kind]) => [host.toLowerCase(), kind]));
+    return {
+      ...Object.fromEntries(this.gh.accounts.filter(a => a.host !== 'github.com' && core.isHost(a.host)).map(a => [a.host.toLowerCase(), 'github'])),
+      ...Object.fromEntries(entries.filter(([host, kind]) => core.isHost(host) && core.SELF_HOSTED_KINDS.includes(kind))
+        .map(([host, kind]) => [host.toLowerCase(), kind])),
+    };
   }
 
   /**
@@ -53,8 +64,7 @@ class Accounts {
    * servers' own host names, with what the last test said about each.
    */
   loadEndpoints() {
-    const selfHosted = this.selfHosted;
-    const probes = this.probes;
+    const { selfHosted, probes } = this;
     const list = readAliases()
       .map(({ alias, hostName }) => ({ alias, server: core.serverFor(hostName, selfHosted), explicit: true }))
       .filter(e => e.server);
@@ -65,125 +75,128 @@ class Accounts {
     return this.endpoints;
   }
 
-  /** The hosts worth testing: aliases in the ssh config, github.com, and any host tested before. */
-  testTargets() {
-    const probes = this.probes;
-    return Object.values(this.loadEndpoints())
-      .filter(e => e.explicit || e.alias === 'github.com' || probes[e.alias.toLowerCase()])
-      .map(e => e.alias);
+  /** `ssh -T` hosts (all worth testing by default) and remember which account each signs in as. */
+  testHosts(aliases) {
+    return testHosts(this, aliases);
   }
 
-  /**
-   * Ask each host which account its key signs in as, and remember it. A failed test keeps the account learnt
-   * before (a key with a passphrase fails until the ssh-agent has it), and a server that doesn't say who you are
-   * keeps the name you gave the account.
-   */
-  async testHosts(aliases = this.testTargets()) {
-    const endpoints = this.loadEndpoints();
-    const keys = aliases.map(a => a.toLowerCase());
-    keys.forEach(k => this.testing.add(k));
-    try {
-      const results = await Promise.all(aliases.map(async alias => {
-        const endpoint = endpoints[alias.toLowerCase()];
-        if (!endpoint) return { alias, ok: false, login: null, error: 'not a git host this extension knows' };
-        return { alias, server: endpoint.server, ...(await ssh.probe(alias, endpoint.server)) };
-      }));
-      const before = this.probes;
-      const next = { ...before };
-      for (const r of results) {
-        const key = r.alias.toLowerCase();
-        const old = before[key];
-        if (r.login) next[key] = { ok: true, login: r.login };
-        else if (r.ok) next[key] = { ok: true, login: old?.login ?? null };
-        else next[key] = old?.login ? old : { ok: false, login: null };
-      }
-      await this.context.globalState.update(PROBES, next);
-      this.loadEndpoints();
-      return results.map(r => ({
-        ...r, greeted: r.login, login: next[r.alias.toLowerCase()].login, before: !r.ok && before[r.alias.toLowerCase()]?.login,
-      }));
-    } finally {
-      keys.forEach(k => this.testing.delete(k));
-    }
-  }
-
-  /** Name the account a host signs in as (for servers whose greeting doesn't say). */
-  async remember(alias, login) {
-    await this.context.globalState.update(PROBES, { ...this.probes, [alias.toLowerCase()]: { ok: true, login } });
-    this.loadEndpoints();
-  }
-
+  /** Read gh's accounts when they are older than GH_EVERY_MS, or always with force (after something changed them). */
   async readGh(force = false) {
-    if (!force && Date.now() - this.gh.at < GH_EVERY_MS) return;
+    if (force) await this.loadGhOnce();
+    else if (Date.now() - this.ghAt >= GH_EVERY_MS) await this.loadGhOnce({ join: true });
+  }
+
+  async loadGh() {
+    this.ghAt = Date.now(); // before asking, so a change meanwhile (ghChanged) isn't missed
     const r = await gh.status();
     const accounts = core.ghAccounts(r.out + r.err);
-    this.gh = {
+    // no answer in time says nothing about the accounts, so the ones known before stay
+    this.gh = r.timedOut ? { ...this.gh, loaded: true, error: core.t('gh didn\'t answer in time') } : {
+      loaded: true,
       accounts,
-      active: accounts.find(a => a.active)?.login ?? null,
-      at: Date.now(),
+      active: Object.fromEntries(accounts.filter(a => a.active).map(a => [a.host, a.login])),
       missing: r.missing,
-      error: r.missing ? 'gh is not installed' : accounts.length ? '' : firstLine(r.err),
+      error: r.missing ? core.t('gh is not installed') : accounts.length ? '' : firstLine(r.err),
     };
+    if (this.gh.error && !r.missing) log.warn(`gh auth status: ${this.gh.error}`);
+    this.markGhLoaded();
   }
 
-  async refresh({ gh: readGh = false } = {}) {
-    await this.readGh(readGh);
-    this.repo = await readRepo(this.settings.get('folderAccounts', {}));
-    const endpoints = this.loadEndpoints();
-    this.state = this.repo ? core.judge(this.repo, {
-      gh: { active: this.gh.active, tokenFromEnv: Boolean(process.env.GH_TOKEN) },
-      endpoints, identities: this.identities, selfHosted: this.selfHosted,
-    }, this.repo.project) : null;
+  /** gh's own files changed: read it at the next refresh. */
+  ghChanged() {
+    this.ghAt = 0;
+  }
+
+  /** The ssh config or a key changed: check every tested host at the next refresh. */
+  sshChanged() {
+    this.checkHosts = true;
+  }
+
+  async loadRepo() {
+    try {
+      let dir;
+      do { // again when the editor moved to another folder meanwhile
+        dir = activeDir();
+        const root = await findRoot(this.repo?.root);
+        this.repo = root && await readRepo(this.settings.get('folderAccounts', {}), root);
+      } while (activeDir() !== dir);
+      this.judge();
+    } finally {
+      this.markRepoLoaded();
+    }
+  }
+
+  /** core.judge for a repo with everything known now; compareGh: false leaves out gh, which only follows the open repo. */
+  judgeRepo(repo, { compareGh = true } = {}) {
+    return core.judge(repo, {
+      gh: { active: this.gh.active, tokenVariable: gh.tokenVariable, compare: compareGh },
+      endpoints: this.endpoints, identities: this.identities, selfHosted: this.selfHosted,
+      httpsLogins: this.httpsLogins,
+    }, repo.project);
+  }
+
+  /** Compare the open repo with the accounts and show the result. */
+  judge() {
+    this.loadEndpoints();
+    this.state = this.repo ? this.judgeRepo(this.repo) : null;
     statusBar.render(this.item, this);
     this.changed.fire();
-    this.testUntested();
-    await this.followProject();
   }
 
-  /** On the first run, or in a repo whose SSH host was never tested, test in the background and show the result. */
-  testUntested() {
-    const probes = this.probes;
-    const host = this.state?.remote?.protocol === 'ssh' ? this.state.remote.host.toLowerCase() : null;
-    const aliases = Object.keys(probes).length === 0 ? this.testTargets()
-      : host && this.endpoints[host] && !probes[host] ? [host] : [];
-    const fresh = aliases.filter(a => !this.testing.has(a.toLowerCase()));
-    if (fresh.length) this.testHosts(fresh).then(() => this.refresh()).catch(error => console.error(SETTINGS, error));
+  /** Show the repo at once, then ask gh (which asks GitHub and can take seconds) and show what that changed. */
+  async refresh({ gh: readGh = false } = {}) {
+    await this.update();
+    const before = this.gh;
+    await this.readGh(readGh);
+    if (this.gh !== before) this.judge();
+    testChanged(this).catch(error => log.error(error));
+    syncGuard(this).catch(error => log.error(error));
+    await followProject(this);
   }
 
-  /** gh is one setting for the whole laptop: in a GitHub project, switch it to the project's account on focus. */
-  async followProject() {
-    const want = this.state?.want;
-    if (!this.repo?.project?.account || !want || !core.same(want.host, 'github.com')) return;
-    const account = want.login;
-    if (!this.settings.get('switchGhForProject', true) || !vscode.window.state.focused || process.env.GH_TOKEN) return;
-    if (!this.gh.active || core.same(this.gh.active, account)) return;
-    if (!this.gh.accounts.some(a => a.ok && core.same(a.login, account))) return; // the menu offers to sign in
-    const attempt = `${account}<-${this.gh.active}`;
-    if (this.failedSwitch === attempt) return; // don't repeat an error on every focus
-    const r = await gh.switchTo(account);
-    if (!r.ok) {
-      this.failedSwitch = attempt;
-      return void vscode.window.showErrorMessage(`gh auth switch to ${account}: ${firstLine(r.err)}`);
-    }
-    this.failedSwitch = null;
-    vscode.window.setStatusBarMessage(`gh switched to ${account} for ${path.basename(this.repo.root)}`, 4000);
-    await this.refresh({ gh: true });
+  /** Refresh when the active editor is in another repo than the one shown. */
+  async refreshIfMoved() {
+    const dir = activeDir();
+    if (!dir || dir === this.checkedDir) return;
+    this.checkedDir = dir;
+    if ((await findRoot()) !== (this.repo?.root ?? null)) await this.refresh();
+  }
+
+  /** The same accounts with another repo as the open one, so every action can work on it; for the workspace's repos. */
+  async forRepo(root) {
+    const scope = Object.create(this);
+    scope.update = async () => {
+      scope.repo = await readRepo(this.settings.get('folderAccounts', {}), root);
+      scope.state = this.judgeRepo(scope.repo, { compareGh: this.repo?.root === root });
+    };
+    scope.refresh = async options => {
+      await this.refresh(options);
+      await scope.update();
+      await syncGuard(scope);
+    };
+    await scope.update();
+    return scope;
   }
 
   /** Accounts this laptop can push as, as [{host, login}]: hosts that signed in, and gh's accounts. */
   knownAccounts() {
     const all = [
       ...Object.values(this.endpoints).filter(e => e.login).map(e => ({ host: e.server.host, login: e.login })),
-      ...this.gh.accounts.map(a => ({ host: 'github.com', login: a.login })),
+      ...this.gh.accounts.map(({ host, login }) => ({ host, login })),
     ];
     return all.filter((a, i) => all.findIndex(b => core.sameAccount(a, b)) === i);
+  }
+
+  /** gh's entry for an account, or undefined when gh isn't signed in to it. */
+  ghAccount(account) {
+    return this.gh.accounts.find(a => core.sameAccount(a, account));
   }
 
   /** The SSH host alias whose key signs in as an account (an alias from the ssh config first), or undefined. */
   aliasFor(account) {
     const matches = Object.values(this.endpoints)
       .filter(e => e.login && core.sameAccount({ host: e.server.host, login: e.login }, account));
-    return (matches.find(e => e.explicit) ?? matches[0])?.alias;
+    return (matches.find(e => e.explicit && e.ok) ?? matches.find(e => e.explicit) ?? matches[0])?.alias;
   }
 
   /** The commit identity an account uses in the open repo (the project's own name and email win). */

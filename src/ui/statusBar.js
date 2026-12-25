@@ -3,6 +3,7 @@
 
 const vscode = require('vscode');
 const path = require('path');
+const { t } = require('../core');
 
 /** A status bar item that opens the menu. */
 function create(command) {
@@ -22,26 +23,30 @@ function render(item, accounts) {
   const icon = warning ? 'warning' : s?.server?.icon ?? 'account';
   item.backgroundColor = warning;
 
-  if (accounts.knownAccounts().length === 0 && !s?.want) item.text = '$(account) Set up Git accounts';
-  else if (s?.want) item.text = `$(${icon}) ${accounts.label(s.want)}`;
-  else item.text = `$(${icon}) ${gh.active ?? 'Git accounts'}`;
+  const nobody = accounts.knownAccounts().length === 0 && !s?.want;
+  const text = nobody ? (gh.loaded ? t('Set up Git accounts') : t('Git accounts')) : s?.want ? accounts.label(s.want) : gh.active['github.com'] ?? t('Git accounts');
+  item.text = `$(${nobody ? (gh.loaded ? 'account' : 'loading~spin') : icon}) ${text}`;
 
-  if (!repo) tip.appendMarkdown('No git repo open');
-  else if (!s.server) tip.appendMarkdown(repo.remote ? `origin isn't on a git host this extension knows` : 'No remote named origin');
+  if (!repo) tip.appendMarkdown(t('No git repo open'));
+  else if (!s.server) tip.appendMarkdown(repo.remote ? t('{0} isn\'t on a git host this extension knows', md(repo.remoteName)) : t('This repo has no remote'));
   else {
-    const who = s.account ? `**${md(accounts.label(s.account))}**` : 'an unknown account';
-    tip.appendMarkdown(`**${md(s.slug ?? s.remote.path)}** on ${md(s.server.name)} pushes as ${who} over ${md(s.via)}\n\n`);
-    tip.appendMarkdown(`Commits: ${md(`${repo.name || '(no name)'} <${repo.email || 'no email'}>`)}`);
+    const who = s.account ? `**${md(accounts.label(s.account))}**` : t('an unknown account');
+    tip.appendMarkdown(`${t('{0} on {1} pushes as {2} over {3}', `**${md(s.slug ?? s.remote.path)}**`, md(s.server.name), who, md(s.via))}\n\n`);
+    tip.appendMarkdown(t('Commits: {0}', md(`${repo.name || t('no name')} <${repo.email || t('no email')}>`)));
   }
   const project = repo?.project;
   if (project?.account) {
-    const from = project.folder ? `folder rule ${project.folder}` : path.basename(project.file);
-    tip.appendMarkdown(`\n\nProject account: **${md(s?.want ? accounts.label(s.want) : project.account)}** (${md(from)})`);
+    const from = project.folder ? t('folder rule {0}', project.folder) : path.basename(project.file);
+    tip.appendMarkdown(`\n\n${t('Project account: {0} ({1})', `**${md(s?.want ? accounts.label(s.want) : project.account)}**`, md(from))}`);
   }
-  tip.appendMarkdown(`\n\n${gh.error ? `gh: ${md(gh.error)}` : `gh signed in as **${md(gh.active ?? 'nobody')}**`}`);
+  const active = Object.entries(gh.active).map(([host, login]) => `**${md(accounts.label({ host, login }))}**`).join(', ');
+  tip.appendMarkdown(`\n\n${!gh.loaded ? t('Checking gh…') : gh.error ? `gh: ${md(gh.error)}` : t('gh signed in as {0}', active || t('nobody'))}`);
+  if (s?.commits.length) tip.appendMarkdown(`\n\n$(git-commit) ${t('Unpushed commits with another email: {0}', s.commits.length)}`);
   if (warning) tip.appendMarkdown(`\n\n---\n\n$(warning) ${problems.join('\n\n$(warning) ')}`);
-  tip.appendMarkdown('\n\nClick for account actions');
+  tip.appendMarkdown(`\n\n${t('Click for account actions')}`);
   item.tooltip = tip;
+  const count = problems.length === 1 ? t('1 thing needs attention') : problems.length ? t('{0} things need attention', problems.length) : '';
+  item.accessibilityInformation = { label: [t('Git account: {0}', text), count].filter(Boolean).join(', ') };
   item.show();
 }
 

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 mkdir -p "$build/extension"
-cp -r package.json src media CHANGELOG.md "$build/extension/"
+cp -r package.json package.nls*.json l10n src media CHANGELOG.md "$build/extension/"
 cp LICENSE "$build/extension/LICENSE.txt"
 out=$(node scripts/vsix-manifest.js "$build")
 rm -f "$out"

@@ -1,7 +1,7 @@
 {
   "name": "git-accounts-manager",
   "displayName": "Git Accounts Manager",
-  "description": "Manage multiple Git accounts (GitHub, GitLab, Bitbucket, Azure DevOps, self-hosted) and never push as the wrong one: see which account each repo pushes and commits as, and fix the SSH host, commit identity and gh login in one click.",
+  "description": "%description%",
   "version": "0.1.1",
   "publisher": "majid-ali-watto",
   "license": "MIT",
@@ -44,6 +44,7 @@
     "identity"
   ],
   "main": "./src/extension.js",
+  "l10n": "./l10n",
   "activationEvents": [
     "onStartupFinished"
   ],
@@ -59,21 +60,35 @@
   },
   "contributes": {
     "commands": [
-      { "command": "gitAccountsManager.menu", "title": "Account actions", "category": "Git Accounts Manager", "icon": "$(list-selection)" },
-      { "command": "gitAccountsManager.addAccount", "title": "Add an account…", "category": "Git Accounts Manager", "icon": "$(add)" },
-      { "command": "gitAccountsManager.setProject", "title": "Set this project's account…", "category": "Git Accounts Manager" },
-      { "command": "gitAccountsManager.pushAs", "title": "Push this repo as…", "category": "Git Accounts Manager" },
-      { "command": "gitAccountsManager.cloneAs", "title": "Clone a repository as…", "category": "Git Accounts Manager", "icon": "$(repo-clone)" },
-      { "command": "gitAccountsManager.switchGh", "title": "Switch gh account…", "category": "Git Accounts Manager" },
-      { "command": "gitAccountsManager.testHosts", "title": "Test SSH hosts", "category": "Git Accounts Manager", "icon": "$(plug)" },
-      { "command": "gitAccountsManager.refresh", "title": "Refresh", "category": "Git Accounts Manager", "icon": "$(refresh)" },
-      { "command": "gitAccountsManager.useForRepo", "title": "Use for this repo", "category": "Git Accounts Manager", "icon": "$(pin)" },
-      { "command": "gitAccountsManager.editIdentity", "title": "Edit commit name and email", "category": "Git Accounts Manager", "icon": "$(edit)" },
-      { "command": "gitAccountsManager.copyPublicKey", "title": "Copy public key", "category": "Git Accounts Manager", "icon": "$(copy)" },
-      { "command": "gitAccountsManager.openKeySettings", "title": "Open SSH key settings", "category": "Git Accounts Manager", "icon": "$(link-external)" },
-      { "command": "gitAccountsManager.testHost", "title": "Test this SSH host", "category": "Git Accounts Manager", "icon": "$(plug)" },
-      { "command": "gitAccountsManager.nameHost", "title": "Name this account", "category": "Git Accounts Manager", "icon": "$(tag)" },
-      { "command": "gitAccountsManager.runRow", "title": "Run", "category": "Git Accounts Manager" }
+      { "command": "gitAccountsManager.menu", "title": "%command.menu%", "category": "Git Accounts Manager", "icon": "$(list-selection)" },
+      { "command": "gitAccountsManager.addAccount", "title": "%command.addAccount%", "category": "Git Accounts Manager", "icon": "$(add)" },
+      { "command": "gitAccountsManager.setProject", "title": "%command.setProject%", "category": "Git Accounts Manager" },
+      { "command": "gitAccountsManager.pushAs", "title": "%command.pushAs%", "category": "Git Accounts Manager" },
+      { "command": "gitAccountsManager.cloneAs", "title": "%command.cloneAs%", "category": "Git Accounts Manager", "icon": "$(repo-clone)" },
+      { "command": "gitAccountsManager.switchGh", "title": "%command.switchGh%", "category": "Git Accounts Manager" },
+      { "command": "gitAccountsManager.testHosts", "title": "%command.testHosts%", "category": "Git Accounts Manager", "icon": "$(plug)" },
+      { "command": "gitAccountsManager.refresh", "title": "%command.refresh%", "category": "Git Accounts Manager", "icon": "$(refresh)" },
+      { "command": "gitAccountsManager.useForRepo", "title": "%command.useForRepo%", "category": "Git Accounts Manager", "icon": "$(pin)" },
+      { "command": "gitAccountsManager.editIdentity", "title": "%command.editIdentity%", "category": "Git Accounts Manager", "icon": "$(edit)" },
+      { "command": "gitAccountsManager.copyPublicKey", "title": "%command.copyPublicKey%", "category": "Git Accounts Manager", "icon": "$(copy)" },
+      { "command": "gitAccountsManager.openKeySettings", "title": "%command.openKeySettings%", "category": "Git Accounts Manager", "icon": "$(link-external)" },
+      { "command": "gitAccountsManager.testHost", "title": "%command.testHost%", "category": "Git Accounts Manager", "icon": "$(plug)" },
+      { "command": "gitAccountsManager.nameHost", "title": "%command.nameHost%", "category": "Git Accounts Manager", "icon": "$(tag)" },
+      { "command": "gitAccountsManager.removeAccount", "title": "%command.removeAccount%", "category": "Git Accounts Manager", "icon": "$(trash)" },
+      { "command": "gitAccountsManager.showLog", "title": "%command.showLog%", "category": "Git Accounts Manager", "icon": "$(output)" },
+      { "command": "gitAccountsManager.fixRepo", "title": "%command.fixRepo%", "category": "Git Accounts Manager", "icon": "$(check-all)" },
+      { "command": "gitAccountsManager.fixAllRepos", "title": "%command.fixAllRepos%", "category": "Git Accounts Manager", "icon": "$(check-all)" },
+      { "command": "gitAccountsManager.guard", "title": "%command.guard%", "category": "Git Accounts Manager", "icon": "$(shield)" },
+      { "command": "gitAccountsManager.fixCommits", "title": "%command.fixCommits%", "category": "Git Accounts Manager", "icon": "$(git-commit)" },
+      { "command": "gitAccountsManager.setSigning", "title": "%command.setSigning%", "category": "Git Accounts Manager", "icon": "$(verified)" },
+      { "command": "gitAccountsManager.folderRules", "title": "%command.folderRules%", "category": "Git Accounts Manager", "icon": "$(folder)" },
+      { "command": "gitAccountsManager.manageKey", "title": "%command.manageKey%", "category": "Git Accounts Manager", "icon": "$(key)" },
+      { "command": "gitAccountsManager.signInCli", "title": "%command.signInCli%", "category": "Git Accounts Manager", "icon": "$(terminal)" },
+      { "command": "gitAccountsManager.exportAccounts", "title": "%command.exportAccounts%", "category": "Git Accounts Manager", "icon": "$(export)" },
+      { "command": "gitAccountsManager.importAccounts", "title": "%command.importAccounts%", "category": "Git Accounts Manager", "icon": "$(desktop-download)" },
+      { "command": "gitAccountsManager.openRepo", "title": "%command.openRepo%", "category": "Git Accounts Manager", "icon": "$(empty-window)" },
+      { "command": "gitAccountsManager.walkthrough", "title": "%command.walkthrough%", "category": "Git Accounts Manager", "icon": "$(book)" },
+      { "command": "gitAccountsManager.runRow", "title": "%command.runRow%", "category": "Git Accounts Manager" }
     ],
     "viewsContainers": {
       "activitybar": [
@@ -82,21 +97,26 @@
     },
     "views": {
       "gitAccountsManager": [
-        { "id": "gitAccountsManager.repo", "name": "This Repo", "contextualTitle": "Git Accounts Manager" },
-        { "id": "gitAccountsManager.accounts", "name": "Accounts", "contextualTitle": "Git Accounts Manager" }
+        { "id": "gitAccountsManager.repo", "name": "%view.repo%", "contextualTitle": "Git Accounts Manager" },
+        { "id": "gitAccountsManager.accounts", "name": "%view.accounts%", "contextualTitle": "Git Accounts Manager" },
+        { "id": "gitAccountsManager.repos", "name": "%view.repos%", "contextualTitle": "Git Accounts Manager", "visibility": "collapsed" }
       ],
       "scm": [
-        { "id": "gitAccountsManager.scmAccounts", "name": "Git Accounts", "contextualTitle": "Git Accounts Manager" }
+        { "id": "gitAccountsManager.scmAccounts", "name": "%view.scmAccounts%", "contextualTitle": "Git Accounts Manager" }
       ]
     },
     "viewsWelcome": [
       {
         "view": "gitAccountsManager.accounts",
-        "contents": "No git accounts found yet. Add one for GitHub, GitLab, Bitbucket, Azure DevOps or a self-hosted server.\n[Add an account](command:gitAccountsManager.addAccount)\nAlready have SSH hosts in ~/.ssh/config?\n[Test SSH hosts](command:gitAccountsManager.testHosts)"
+        "contents": "%welcome.accounts%"
       },
       {
         "view": "gitAccountsManager.scmAccounts",
-        "contents": "No git accounts found yet. Add one for GitHub, GitLab, Bitbucket, Azure DevOps or a self-hosted server.\n[Add an account](command:gitAccountsManager.addAccount)\nAlready have SSH hosts in ~/.ssh/config?\n[Test SSH hosts](command:gitAccountsManager.testHosts)"
+        "contents": "%welcome.accounts%"
+      },
+      {
+        "view": "gitAccountsManager.repos",
+        "contents": "%welcome.repos%"
       }
     ],
     "menus": {
@@ -107,7 +127,9 @@
         { "command": "gitAccountsManager.openKeySettings", "when": "false" },
         { "command": "gitAccountsManager.testHost", "when": "false" },
         { "command": "gitAccountsManager.nameHost", "when": "false" },
-        { "command": "gitAccountsManager.runRow", "when": "false" }
+        { "command": "gitAccountsManager.openRepo", "when": "false" },
+        { "command": "gitAccountsManager.runRow", "when": "false" },
+        { "command": "gitAccountsManager.fixRepo", "when": "workspaceFolderCount > 0" }
       ],
       "view/title": [
         { "command": "gitAccountsManager.menu", "when": "view == gitAccountsManager.repo", "group": "navigation@1" },
@@ -115,7 +137,13 @@
         { "command": "gitAccountsManager.addAccount", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "navigation@1" },
         { "command": "gitAccountsManager.cloneAs", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "navigation@2" },
         { "command": "gitAccountsManager.testHosts", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "navigation@3" },
-        { "command": "gitAccountsManager.refresh", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "navigation@4" }
+        { "command": "gitAccountsManager.refresh", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "navigation@4" },
+        { "command": "gitAccountsManager.fixAllRepos", "when": "view == gitAccountsManager.repos", "group": "navigation@1" },
+        { "command": "gitAccountsManager.refresh", "when": "view == gitAccountsManager.repos", "group": "navigation@2" },
+        { "command": "gitAccountsManager.folderRules", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "2_manage@1" },
+        { "command": "gitAccountsManager.exportAccounts", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "3_move@1" },
+        { "command": "gitAccountsManager.importAccounts", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "3_move@2" },
+        { "command": "gitAccountsManager.walkthrough", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/", "group": "4_help@1" }
       ],
       "view/item/context": [
         { "command": "gitAccountsManager.useForRepo", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\baccount\\b/", "group": "inline@1" },
@@ -126,8 +154,18 @@
         { "command": "gitAccountsManager.copyPublicKey", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\bssh\\b/", "group": "3_ssh@1" },
         { "command": "gitAccountsManager.openKeySettings", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\baccount\\b/", "group": "3_ssh@2" },
         { "command": "gitAccountsManager.testHost", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\b(ssh|host)\\b/", "group": "3_ssh@3" },
+        { "command": "gitAccountsManager.removeAccount", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\baccount\\b/", "group": "9_remove@1" },
         { "command": "gitAccountsManager.nameHost", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\bunnamed\\b/", "group": "inline@1" },
-        { "command": "gitAccountsManager.testHost", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\bfailed\\b/", "group": "inline@1" }
+        { "command": "gitAccountsManager.testHost", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\bfailed\\b/", "group": "inline@1" },
+        { "command": "gitAccountsManager.setSigning", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\baccount\\b/", "group": "2_edit@2" },
+        { "command": "gitAccountsManager.manageKey", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\bssh\\b/", "group": "3_ssh@4" },
+        { "command": "gitAccountsManager.signInCli", "when": "view =~ /^gitAccountsManager\\.(accounts|scmAccounts)$/ && viewItem =~ /\\bcli\\b/", "group": "4_cli@1" },
+        { "command": "gitAccountsManager.fixRepo", "when": "view == gitAccountsManager.repos && viewItem =~ /\\bfixable\\b/", "group": "inline@1" },
+        { "command": "gitAccountsManager.fixRepo", "when": "view == gitAccountsManager.repos && viewItem =~ /\\bfixable\\b/", "group": "1_fix@1" },
+        { "command": "gitAccountsManager.setProject", "when": "view == gitAccountsManager.repos && viewItem =~ /\\brepo\\b/", "group": "1_fix@2" },
+        { "command": "gitAccountsManager.fixCommits", "when": "view == gitAccountsManager.repos && viewItem =~ /\\brepo\\b/", "group": "1_fix@3" },
+        { "command": "gitAccountsManager.guard", "when": "view == gitAccountsManager.repos && viewItem =~ /\\brepo\\b/", "group": "1_fix@4" },
+        { "command": "gitAccountsManager.openRepo", "when": "view == gitAccountsManager.repos && viewItem =~ /\\brepo\\b/", "group": "2_open@1" }
       ]
     },
     "configuration": {
@@ -135,49 +173,140 @@
       "properties": {
         "gitAccountsManager.switchGhForProject": {
           "type": "boolean",
+          "scope": "application",
           "default": true,
-          "markdownDescription": "In a repo whose project account is on github.com, switch gh to it whenever the window gains focus (gh has one active account for the whole computer)."
+          "markdownDescription": "%setting.switchGhForProject%"
         },
         "gitAccountsManager.identities": {
           "type": "object",
           "scope": "application",
           "default": {},
-          "markdownDescription": "Commit name and email per account, keyed `host/login`, e.g. `{\"github.com/octocat\": {\"name\": \"Mona\", \"email\": \"mona@example.com\"}, \"gitlab.com/mona\": {…}}`. Set them from the menu.",
+          "markdownDescription": "%setting.identities%",
           "additionalProperties": {
             "type": "object",
-            "properties": { "name": { "type": "string" }, "email": { "type": "string" } }
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "signingKey": {
+                "type": "string"
+              }
+            }
           }
         },
         "gitAccountsManager.selfHostedServers": {
           "type": "object",
           "scope": "application",
           "default": {},
-          "markdownDescription": "Self-hosted git servers and what runs on them, by host name, e.g. `{\"git.example.com\": \"gitlab\"}`. Their SSH hosts and remotes are then recognised.",
-          "additionalProperties": { "type": "string", "enum": ["github", "gitlab", "gitea", "other"] }
+          "markdownDescription": "%setting.selfHostedServers%",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea",
+              "other"
+            ]
+          }
         },
         "gitAccountsManager.folderAccounts": {
           "type": "object",
           "scope": "application",
           "default": {},
-          "markdownDescription": "The account for every repo under a folder, when the repo has no `.git-account` file. The longest matching folder wins. Values are `login` (github.com), `host/login`, or an object like the project file, e.g. `{\"~/work\": \"gitlab.com/me\", \"~/clients/acme\": {\"account\": \"me-acme\", \"host\": \"dev.azure.com\", \"email\": \"me@acme.example\"}}`.",
+          "markdownDescription": "%setting.folderAccounts%",
           "additionalProperties": {
             "anyOf": [
-              { "type": "string" },
+              {
+                "type": "string"
+              },
               {
                 "type": "object",
-                "required": ["account"],
+                "required": [
+                  "account"
+                ],
                 "properties": {
-                  "account": { "type": "string" },
-                  "host": { "type": "string" },
-                  "name": { "type": "string" },
-                  "email": { "type": "string" }
+                  "account": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  }
                 }
               }
             ]
           }
+        },
+        "gitAccountsManager.suggestAccounts": {
+          "type": "boolean",
+          "scope": "application",
+          "default": true,
+          "markdownDescription": "%setting.suggestAccounts%"
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "gitAccountsManager",
+        "title": "%walkthrough.title%",
+        "description": "%walkthrough.description%",
+        "steps": [
+          {
+            "id": "add",
+            "title": "%walkthrough.add.title%",
+            "description": "%walkthrough.add.description%",
+            "media": {
+              "markdown": "media/walkthrough/add.md"
+            },
+            "completionEvents": [
+              "onCommand:gitAccountsManager.addAccount"
+            ]
+          },
+          {
+            "id": "hosts",
+            "title": "%walkthrough.hosts.title%",
+            "description": "%walkthrough.hosts.description%",
+            "media": {
+              "markdown": "media/walkthrough/hosts.md"
+            },
+            "completionEvents": [
+              "onCommand:gitAccountsManager.testHosts"
+            ]
+          },
+          {
+            "id": "pin",
+            "title": "%walkthrough.pin.title%",
+            "description": "%walkthrough.pin.description%",
+            "media": {
+              "markdown": "media/walkthrough/pin.md"
+            },
+            "completionEvents": [
+              "onCommand:gitAccountsManager.setProject",
+              "onCommand:gitAccountsManager.folderRules"
+            ]
+          },
+          {
+            "id": "guard",
+            "title": "%walkthrough.guard.title%",
+            "description": "%walkthrough.guard.description%",
+            "media": {
+              "markdown": "media/walkthrough/guard.md"
+            },
+            "completionEvents": [
+              "onCommand:gitAccountsManager.guard"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "test": "node --test",

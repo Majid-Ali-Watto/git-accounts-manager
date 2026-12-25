@@ -7,50 +7,60 @@ const os = require('os');
 const path = require('path');
 const core = require('../core');
 const { SETTINGS } = require('../constants');
+const { writeProjectFile } = require('../lib/projectFile');
 const { inTerminal } = require('../ui/terminal');
+const { writeConfig } = require('./gitConfig');
 const { writeIdentity } = require('./identity');
 const { excludeProjectFile } = require('./project');
 
+const { t } = core;
+
 async function cloneAs(accounts, account) {
-  await accounts.refresh();
+  await accounts.update();
   const usable = accounts.knownAccounts().filter(a => accounts.aliasFor(a));
   if (!account && usable.length === 0) {
-    const add = await vscode.window.showWarningMessage('No account has an SSH host yet.', 'Add an account');
+    const add = await vscode.window.showWarningMessage(t('No account has an SSH host yet.'), t('Add an account'));
     return void (add && vscode.commands.executeCommand(`${SETTINGS}.addAccount`));
   }
   account ??= (await vscode.window.showQuickPick(usable.map(a => ({ label: accounts.label(a), account: a })),
-    { title: 'Clone a repository as' }))?.account;
+    { title: t('Clone a repository as') }))?.account;
   if (!account) return;
   const server = accounts.serverOf(account);
   const alias = accounts.aliasFor(account);
-  if (!server || !alias) return void vscode.window.showWarningMessage(`No SSH host signs in as ${accounts.label(account)}`);
+  if (!server || !alias) return void vscode.window.showWarningMessage(t('No SSH host signs in as {0}', accounts.label(account)));
 
   const input = await vscode.window.showInputBox({
-    title: `Clone as ${accounts.label(account)}`,
-    prompt: `A clone URL, or the repo's path on ${server.name}`,
+    title: t('Clone as {0}', accounts.label(account)),
+    prompt: t('A clone URL, or the repo\'s path on {0}', server.name),
     placeHolder: server.kind === 'azure' ? 'org/project/repo' : 'owner/repo',
     validateInput: v => readSlug(v, server, accounts.selfHosted).error,
   });
   if (!input) return;
   const { slug } = readSlug(input, server, accounts.selfHosted);
   const parent = (await vscode.window.showOpenDialog({
-    canSelectFolders: true, canSelectFiles: false, openLabel: 'Clone here', defaultUri: vscode.Uri.file(os.homedir()),
+    canSelectFolders: true, canSelectFiles: false, openLabel: t('Clone here'), defaultUri: vscode.Uri.file(os.homedir()),
   }))?.[0]?.fsPath;
   if (!parent) return;
   const dest = path.join(parent, folderName(slug));
-  if (fs.existsSync(dest)) return void vscode.window.showErrorMessage(`${dest} already exists`);
+  if (fs.existsSync(dest)) return void vscode.window.showErrorMessage(t('{0} already exists', dest));
 
   const url = core.sshRemote(server, alias, slug);
-  const cloned = await inTerminal(`Clone ${path.basename(dest)}`, 'git', ['clone', url, dest],
+  const cloned = await inTerminal(t('Clone {0}', path.basename(dest)), 'git', ['clone', url, dest],
     async terminal => terminal.exitStatus?.code === 0);
-  if (!cloned) return void vscode.window.showWarningMessage(`git clone ${url} didn't finish: see the terminal`);
+  if (!cloned) return void vscode.window.showWarningMessage(t('git clone {0} didn\'t finish: see the terminal', url));
 
   const identity = core.identityFor(accounts.identities, account, null);
   if (identity) await writeIdentity(dest, identity);
-  fs.writeFileSync(path.join(dest, core.PROJECT_FILE), core.projectText(account));
-  await excludeProjectFile(dest);
-  const open = await vscode.window.showInformationMessage(`Cloned ${slug} as ${accounts.label(account)}`, 'Open', 'Open in New Window');
-  if (open) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dest), { forceNewWindow: open !== 'Open' });
+  if (identity?.signingKey) await writeConfig(dest, core.signingConfig(identity.signingKey));
+  try {
+    writeProjectFile(dest, core.projectText(account));
+    await excludeProjectFile(dest);
+  } catch (error) { // the repo may bring a link by that name; the clone itself is fine
+    vscode.window.showWarningMessage(t('The clone isn\'t pinned to {0}: {1}', accounts.label(account), error.message));
+  }
+  const here = t('Open');
+  const open = await vscode.window.showInformationMessage(t('Cloned {0} as {1}', slug, accounts.label(account)), here, t('Open in New Window'));
+  if (open) await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dest), { forceNewWindow: open !== here });
 }
 
 /** The folder git clone makes for a slug: its last part, decoded (%20 is a space) unless that would leave the folder. */
@@ -67,18 +77,18 @@ function folderName(slug) {
 /** A repo slug from a URL or a path typed by the user, as {slug} or {error} (for the input box). */
 function readSlug(text, server, selfHosted) {
   const value = text.trim();
-  if (!value) return { error: 'A URL or a path' };
+  if (!value) return { error: t('A URL or a path') };
   const remote = core.parseRemote(value);
   if (remote && (remote.protocol === 'https' || value.includes('@') || value.includes('://'))) {
     const urlServer = core.serverFor(remote.host, selfHosted);
-    if (urlServer && !core.same(urlServer.host, server.host)) return { error: `That URL is on ${urlServer.host}, not ${server.host}` };
+    if (urlServer && !core.same(urlServer.host, server.host)) return { error: t('That URL is on {0}, not {1}', urlServer.host, server.host) };
     const slug = core.repoSlug(urlServer ?? server, remote);
-    return slug ? { slug } : { error: `Can't read the repo's path from that URL` };
+    return slug ? { slug } : { error: t('Can\'t read the repo\'s path from that URL') };
   }
   const parts = value.replace(/\.git$/, '').split('/');
   const wanted = server.kind === 'azure' ? 3 : 2;
-  if (parts.length < wanted || (server.kind === 'azure' && parts.length !== 3)) return { error: `A path like ${server.kind === 'azure' ? 'org/project/repo' : 'owner/repo'}` };
-  if (parts.some(p => !/^[A-Za-z0-9._%~-]+$/.test(p) || p === '.' || p === '..')) return { error: 'Letters, digits, ".", "_", "-" and "/" only' };
+  if (parts.length < wanted || (server.kind === 'azure' && parts.length !== 3)) return { error: t('A path like {0}', server.kind === 'azure' ? 'org/project/repo' : 'owner/repo') };
+  if (parts.some(p => !/^[A-Za-z0-9._%~-]+$/.test(p) || p === '.' || p === '..')) return { error: t('Letters, digits, ".", "_", "-" and "/" only') };
   return { slug: parts.join('/') };
 }
 

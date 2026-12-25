@@ -8,6 +8,8 @@ const path = require('path');
 const build = process.argv[2];
 const root = path.join(__dirname, '..');
 const pkg = require(path.join(root, 'package.json'));
+const texts = require(path.join(root, 'package.nls.json')); // package.json has %keys% for translated text
+const text = s => s.replace(/^%(.+)%$/, (_, key) => texts[key]);
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const repo = pkg.repository.url.replace(/\.git$/, '').replace(/^git\+/, ''); // https://github.com/owner/name
@@ -45,7 +47,7 @@ fs.writeFileSync(path.join(build, 'extension.vsixmanifest'), `<?xml version="1.0
   <Metadata>
     <Identity Language="en-US" Id="${xml(pkg.name)}" Version="${xml(pkg.version)}" Publisher="${xml(pkg.publisher)}" />
     <DisplayName>${xml(pkg.displayName)}</DisplayName>
-    <Description xml:space="preserve">${xml(pkg.description)}</Description>
+    <Description xml:space="preserve">${xml(text(pkg.description))}</Description>
     <Tags>${xml(pkg.keywords.join(','))}</Tags>
     <Categories>${xml(pkg.categories.join(','))}</Categories>
     <GalleryFlags>Public</GalleryFlags>

@@ -1,0 +1,14 @@
+{
+  "name": "git-accounts-manager-e2e",
+  "private": true,
+  "description": "Runs the extension in a real VS Code; not part of the extension.",
+  "scripts": {
+    "test": "node run.js"
+  },
+  "engines": {
+    "node": ">=24.5"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "4.0.0"
+  }
+}

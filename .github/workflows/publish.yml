@@ -42,12 +42,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
           VSIX: ${{ steps.package.outputs.vsix }}
+      # Installed from a lockfile, so every package that runs in this job is pinned by hash; install scripts stay off.
+      - name: Install the publishing tools
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix .github/publish-tools
       # --skip-duplicate: re-running after a later step failed doesn't fail on a version already published.
       - name: Publish to the Visual Studio Marketplace
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath "$VSIX"
+        run: .github/publish-tools/node_modules/.bin/vsce publish --oidc --skip-duplicate --packagePath "$VSIX"
         env:
           VSIX: ${{ steps.package.outputs.vsix }}
       - name: Publish to Open VSX
-        run: npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate --packagePath "$VSIX"
+        run: .github/publish-tools/node_modules/.bin/ovsx publish --trusted-publishing --skip-duplicate --packagePath "$VSIX"
         env:
           VSIX: ${{ steps.package.outputs.vsix }}

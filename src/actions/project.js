@@ -1,38 +1,53 @@
 'use strict';
-// The project account: writing .git-account, and making origin, the commit identity and gh all use it.
+// The project account: writing and removing .git-account.
 
 const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
 const core = require('../core');
-const gh = require('../lib/gh');
-const { run, firstLine } = require('../lib/run');
+const { run } = require('../lib/run');
+const { writeProjectFile } = require('../lib/projectFile');
 const { SETTINGS } = require('../constants');
-const identity = require('./identity');
-const { setRemote } = require('./remote');
+const { applyAccount, openProjectFile } = require('./apply');
+const { snapshot } = require('./undo');
+
+const { t } = core;
 
 /** Write the project file for an account (chosen here when not given), keep it out of commits, and apply it. */
 async function setProject(accounts, account) {
   const { repo, state } = accounts;
+  account ??= await pickForRepo(accounts);
+  if (!account) return;
+  const before = await snapshot(accounts);
+  const old = repo.project?.account && !repo.project.folder ? repo.project : {};
+  writeProjectFile(repo.root, core.projectText(account, old));
+  await excludeProjectFile(repo.root);
+  if (state?.slug && core.same(state.server.host, account.host)) {
+    await accounts.setOwners({ ...accounts.owners, [core.ownerKey(state.server, state.slug)]: core.accountKey(account) });
+  }
+  await accounts.update();
+  if (accounts.repo?.root === repo.root) await applyAccount(accounts, account, before); // else another repo was opened
+}
+
+/** Pick an account on the open repo's server, with the likely one for its owner first. */
+async function pickForRepo(accounts) {
+  const { repo, state } = accounts;
   const known = accounts.knownAccounts();
   const onServer = state?.server ? known.filter(a => core.same(a.host, state.server.host)) : known;
-  if (!account && onServer.length === 0) {
-    const where = state?.server ? ` on ${state.server.name}` : '';
-    const add = await vscode.window.showInformationMessage(`No account${where} on this laptop yet.`, 'Add an account');
-    return void (add && vscode.commands.executeCommand(`${SETTINGS}.addAccount`));
+  if (onServer.length === 0) {
+    const add = t('Add an account');
+    const answer = await vscode.window.showInformationMessage(
+      state?.server ? t('No account on {0} on this laptop yet.', state.server.name) : t('No account on this laptop yet.'), add);
+    return void (answer && vscode.commands.executeCommand(`${SETTINGS}.addAccount`));
   }
-  const current = state?.want;
-  const pick = account ? { account } : await vscode.window.showQuickPick(
-    onServer.map(a => ({ label: accounts.label(a), description: core.sameAccount(a, current) ? 'current' : '', account: a })),
-    { placeHolder: `Account for ${path.basename(repo.root)}` });
-  if (!pick) return;
-  const file = repo.project?.file && path.basename(repo.project.file) === core.PROJECT_FILE
-    ? repo.project.file : path.join(repo.root, core.PROJECT_FILE);
-  const old = repo.project?.account && !repo.project.folder ? repo.project : {};
-  fs.writeFileSync(file, core.projectText(pick.account, old));
-  await excludeProjectFile(repo.root);
-  await accounts.refresh();
-  await applyAccount(accounts, pick.account);
+  const suggested = core.suggestAccount(state ?? {}, onServer, accounts.owners);
+  const note = a => [core.sameAccount(a, state?.want) && t('current'),
+    core.sameAccount(a, suggested?.account) && t('suggested for {0}', suggested.owner)].filter(Boolean).join(' · ');
+  const pick = await vscode.window.showQuickPick(
+    onServer.map(a => ({ label: accounts.label(a), description: note(a), account: a }))
+      .sort((a, b) => core.sameAccount(b.account, suggested?.account) - core.sameAccount(a.account, suggested?.account)),
+    { placeHolder: t('Account for {0}', path.basename(repo.root)) });
+  return pick?.account;
 }
 
 /** Logins are personal, so the file stays out of commits unless the repo already tracks or ignores it. */
@@ -48,56 +63,14 @@ async function excludeProjectFile(root) {
   fs.writeFileSync(target, `${text}${text && !text.endsWith('\n') ? '\n' : ''}/${core.PROJECT_FILE}\n`);
 }
 
-/** Make origin, the commit identity and (on GitHub) gh all use one account, then say what was done and what is left. */
-async function applyAccount(accounts, account) {
-  const done = [];
-  const todo = [];
-  const { state } = accounts;
-  const label = accounts.label(account);
-  if (state?.server && !core.same(state.server.host, account.host)) {
-    todo.push(`origin is on ${state.server.host}, not ${account.host}`);
-  } else if (state?.server && !core.sameAccount(state.account, account)) {
-    const alias = accounts.aliasFor(account);
-    if (!alias) todo.push(`no SSH host signs in as ${label} (add the account, or run "Test SSH hosts")`);
-    else if (await setRemote(accounts, alias)) done.push(`origin uses ${alias}`);
-  }
-  if (!accounts.identityFor(account)) await identity.editIdentity(accounts, account, { apply: false });
-  const wanted = accounts.identityFor(account);
-  const repo = accounts.repo;
-  if (wanted && (!core.same(repo.email, wanted.email) || (wanted.name && repo.name !== wanted.name))) {
-    if (await identity.writeIdentity(repo.root, wanted)) done.push(`commits by ${wanted.name} <${wanted.email}>`);
-  }
-  if (core.same(account.host, 'github.com')) await switchGhFor(accounts, account.login, done, todo);
-  await accounts.refresh({ gh: true });
-  const name = path.basename(repo.root);
-  if (todo.length) vscode.window.showWarningMessage(`${name} uses ${label}. Still to do: ${todo.join('; ')}`);
-  else vscode.window.showInformationMessage(`${name} uses ${label}${done.length ? `: ${done.join(', ')}` : ''}`);
-}
-
-async function switchGhFor(accounts, login, done, todo) {
-  if (process.env.GH_TOKEN) return void todo.push('GH_TOKEN is set, so gh ignores account switches');
-  if (core.same(accounts.gh.active, login)) return;
-  if (!accounts.gh.accounts.some(a => a.ok && core.same(a.login, login))) return void todo.push(`gh isn't signed in as ${login}`);
-  const r = await gh.switchTo(login);
-  if (r.ok) done.push(`gh signed in as ${login}`);
-  else todo.push(`gh auth switch: ${firstLine(r.err)}`);
-}
-
 async function removeProject(accounts) {
-  const project = accounts.repo.project;
-  if (project?.folder) return void vscode.commands.executeCommand('workbench.action.openSettings', `${SETTINGS}.folderAccounts`);
-  const name = path.basename(project.file);
+  const { project } = accounts.repo;
+  if (project?.folder) return void (await openProjectFile(accounts));
   const yes = await vscode.window.showWarningMessage(
-    `Delete ${name}? origin and the commit identity stay as they are.`, { modal: true }, 'Delete');
+    t('Delete {0}? The remotes and the commit identity stay as they are.', path.basename(project.file)), { modal: true }, t('Delete'));
   if (!yes) return;
   fs.rmSync(project.file, { force: true });
   await accounts.refresh();
 }
 
-async function openProjectFile(accounts) {
-  const project = accounts.repo.project;
-  if (project?.folder) return void vscode.commands.executeCommand('workbench.action.openSettings', `${SETTINGS}.folderAccounts`);
-  await vscode.window.showTextDocument(vscode.Uri.file(project.file));
-}
-
-module.exports = { setProject, applyAccount, excludeProjectFile, removeProject, openProjectFile };
+module.exports = { setProject, excludeProjectFile, removeProject };

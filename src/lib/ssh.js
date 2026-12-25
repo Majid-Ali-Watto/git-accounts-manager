@@ -1,6 +1,7 @@
 'use strict';
 // ssh commands: testing a host alias, its effective settings, its public key, and host keys for known_hosts.
 
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,7 +13,7 @@ const { KNOWN_HOSTS } = require('../constants');
 async function probe(alias, server) {
   const r = await run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', `git@${alias}`]);
   const { ok, login } = core.parseGreeting(server, `${r.err}\n${r.out}`);
-  return { ok, login, error: ok ? '' : r.missing ? 'ssh is not installed' : firstLine(r.err) };
+  return { ok, login, error: ok ? '' : r.missing ? core.t('ssh is not installed') : firstLine(r.err) };
 }
 
 /** The settings ssh uses for an alias (`ssh -G`): {hostname, port, identityFiles}. */
@@ -20,13 +21,48 @@ async function settingsOf(alias) {
   return core.parseSshG((await run('ssh', ['-G', alias])).out);
 }
 
+const homePath = file => file.replace(/^~(?=[\\/])/, os.homedir());
+
+/**
+ * A hash of the settings and keys an alias signs in with, which changes when it may sign in as someone else; null
+ * when ssh can't say. Uses the .pub files, or a private key's size and date when it has none (it is never read).
+ */
+async function keyStamp(alias) {
+  const r = await run('ssh', ['-G', alias]);
+  if (!r.ok) return null;
+  const keys = core.parseSshG(r.out).identityFiles.map(homePath).map(file => {
+    try {
+      return fs.readFileSync(`${file}.pub`, 'utf8');
+    } catch {
+      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      return stat ? `${stat.size} ${stat.mtimeMs}` : '';
+    }
+  });
+  return crypto.createHash('sha256').update(JSON.stringify([core.sshKeyLines(r.out), keys])).digest('hex');
+}
+
 /** The .pub file of the first key ssh offers through an alias that has one, or null. */
 async function publicKeyOf(alias) {
   for (const file of (await settingsOf(alias)).identityFiles) {
-    const pub = `${file.replace(/^~(?=\/)/, os.homedir())}.pub`;
+    const pub = `${homePath(file)}.pub`;
     if (fs.existsSync(pub)) return pub;
   }
   return null;
+}
+
+/**
+ * A key's {type, days (since its files were made or changed), passphrase (true, false, or null when unknown)}.
+ * ssh-keygen tells whether it has one, by opening the private key with an empty passphrase.
+ */
+async function keyInfo(publicKey) {
+  const key = publicKey.replace(/\.pub$/, '');
+  const [listed, opened] = await Promise.all([run('ssh-keygen', ['-lf', publicKey]),
+    fs.existsSync(key) ? run('ssh-keygen', ['-y', '-P', '', '-f', key]) : null]);
+  return {
+    type: /\(([^)]+)\)\s*$/.exec(listed.out)?.[1] ?? '',
+    days: Math.floor((Date.now() - fs.statSync(publicKey).mtimeMs) / 86_400_000),
+    passphrase: opened?.ok ? false : /passphrase/i.test(opened?.err ?? '') ? true : null,
+  };
 }
 
 /** Whether known_hosts has a key for a host and port. */
@@ -58,4 +94,4 @@ function addKnownHosts(lines) {
   fs.writeFileSync(KNOWN_HOSTS, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lines.join('\n')}\n`, { mode: 0o600 });
 }
 
-module.exports = { probe, settingsOf, publicKeyOf, isKnownHost, scanHostKeys, addKnownHosts };
+module.exports = { homePath, probe, settingsOf, keyStamp, keyInfo, publicKeyOf, isKnownHost, scanHostKeys, addKnownHosts };

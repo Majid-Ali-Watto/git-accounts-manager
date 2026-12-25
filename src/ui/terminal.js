@@ -9,9 +9,9 @@ const vscode = require('vscode');
  * it exits or is closed without that (the terminal stays open to show why). done is polled, since the terminal
  * tells nothing else. Resolves true or false.
  */
-function inTerminal(name, cmd, args, done, timeoutMs = 15 * 60_000) {
+function inTerminal(name, cmd, args, done, { env, timeoutMs = 15 * 60_000 } = {}) {
   return new Promise(resolve => {
-    const terminal = vscode.window.createTerminal({ name, shellPath: cmd, shellArgs: args });
+    const terminal = vscode.window.createTerminal({ name, shellPath: cmd, shellArgs: args, env });
     terminal.show();
     const started = Date.now();
     let finished = false;

@@ -27,10 +27,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
       - name: Test
@@ -38,6 +38,33 @@ jobs:
       - name: Package
         run: npm run package
       - name: Scan for secrets
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # the unit tests on the other systems, and the extension in a real VS Code (e2e/) on all three
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24 # @vscode/test-electron 4 needs it
+      - name: Test
+        if: runner.os != 'Linux' # the test job runs these on Linux
+        run: npm test
+      - name: Install the VS Code runner
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix e2e
+      - name: Test in VS Code
+        if: runner.os != 'Linux'
+        run: npm test --prefix e2e
+      - name: Test in VS Code
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm test --prefix e2e

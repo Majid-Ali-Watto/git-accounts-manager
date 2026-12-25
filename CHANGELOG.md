@@ -5,6 +5,56 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Commit and push guard**: optional git hooks that refuse a commit with the wrong email, or a push as the wrong
+  account, in any terminal.
+- **Fix unpushed commits by another account…**: changes their author and committer, with Undo.
+- **Sign commits as an account…**: an SSH or GPG signing key per account.
+- **Workspace Repos** view: every repo in the open folders, with **Fix every repo in the workspace…**.
+- **Folder rules…** without editing JSON, and optionally in git itself through `includeIf`.
+- A repo is offered the account you chose for its owner's other repos (`gitAccountsManager.suggestAccounts`).
+- All remotes are checked, not only origin, and the one git pushes to is found as git does it.
+- HTTPS remotes: git's credential configuration is read, and its helper can be asked which account it uses.
+- GitHub Enterprise through gh: signing in, adding the SSH key, and switching with the repo.
+- **Sign in glab or az for an account…**: a sign-in per account, used by VS Code's terminals in its repos.
+- **SSH key of an account…**: its age and passphrase, and replacing it with a new key.
+- **Export accounts…** and **Import accounts…**, without keys or tokens.
+- A **Get started** walkthrough, and texts in Spanish and Simplified Chinese.
+- `Match host` and `Match originalhost` blocks in the ssh config are read.
+- **Undo** on the message after **Fix all**, **Use for this repo** and **Set this project's account**: puts back origin,
+  the commit identity, `.git-account` and gh's account.
+- **Remove an account…** (menu, accounts view, Command Palette): removes its saved identity, the SSH host the setup added
+  and its gh sign-in, after showing what goes. Key files stay.
+- **Show log**: an output channel with failed SSH tests, gh errors and, at debug level, every program that fails.
+- Picking a failed host in **Test SSH hosts** offers fixes: ssh-add, copying the key, the SSH config, testing again.
+- Repos nested in the open folder: the active file's own repo is shown.
+
+### Changed
+- The repo's state shows at once instead of after `gh auth status`; views show progress instead of "No git repo open".
+- Fewer processes and requests: overlapping refreshes are merged, changing editors within a repo reads nothing again,
+  gh is read when its config changes instead of on every focus, and signing in no longer polls GitHub.
+- SSH hosts are tested again by themselves when their key or settings change. Accounts known only from an earlier test
+  say "last test failed".
+- `gitAccountsManager.switchGhForProject` is a user setting; a value in a workspace's settings no longer counts.
+- Rows that need attention have a warning icon, not only a colour, and are described to screen readers.
+
+### Fixed
+- An HTTPS remote is no longer taken for gh's account when gh isn't git's credential helper.
+- Adding a second account no longer splits the first one's comment from its block in `~/.ssh/config`, which kept **Remove an
+  account…** from finding it. Blocks already split are recognised.
+- Naming two SSH hosts quickly after each other no longer loses one of the names.
+- origin's push URL (`remote.origin.pushurl`) decides which account a repo pushes as, and is the one that gets changed.
+- A malformed user name in origin's URL no longer stops every refresh.
+- **Fix all** no longer reports success when `.git-account` can't be read.
+- Identities with only a name or only an email no longer show `<undefined>` or a lasting warning.
+- Accounts no longer disappear when GitHub doesn't answer gh in time.
+
+### Security
+- A token in origin's URL (`https://<token>@…`) is no longer shown as the account or saved to the settings, and
+  credentials in URLs are hidden in messages and the log.
+- `.git-account` is never written through a symbolic link, which a cloned repo could point at any file.
+- CI actions are pinned to commits, and the publishing tools are installed from a lockfile without install scripts.
+
 ## [0.1.1] - 2026-12-13
 
 ### Fixed

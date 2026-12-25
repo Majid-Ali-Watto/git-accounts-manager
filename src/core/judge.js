@@ -1,78 +1,113 @@
 'use strict';
-// Comparing a repo's remote, commit identity and gh account against the account it should use.
+// Comparing a repo's remotes, commit identity, signing and gh account against the account it should use.
 
 const { same } = require('./common');
+const { httpsCredential, configAll } = require('./config');
+const { wrongCommits } = require('./commits');
+const { isGitHub } = require('./gh');
+const { identityFor } = require('./identity');
+const { t } = require('./l10n');
 const { serverFor, accountLabel } = require('./providers');
 const { parseRemote, repoSlug } = require('./remote');
-const { identityFor } = require('./identity');
+const { judgeSigning } = require('./signing');
+
+/**
+ * Who a remote URL pushes as: {remote, server, slug, via, login, endpoint, https}. login is null when unknown; https is
+ * set for HTTPS URLs without a user, as {key (what `httpsLogins` remembers the answer under), helpers, gh}.
+ */
+function readRemote(url, { gh = {}, endpoints = {}, selfHosted = {}, httpsLogins = {} }, config = []) {
+  const remote = url ? parseRemote(url) : null;
+  const endpoint = remote?.protocol === 'ssh' ? endpoints[remote.host.toLowerCase()] : null;
+  const server = remote ? endpoint?.server ?? serverFor(remote.host, selfHosted) : null;
+  const result = { remote, server, slug: server && repoSlug(server, remote), via: null, login: null, endpoint, https: null };
+  if (!server) return result;
+  if (remote.protocol === 'ssh') {
+    const failed = endpoint?.login && endpoint.ok === false;
+    return { ...result, login: endpoint?.login ?? null,
+      via: failed ? t('SSH host {0} (last test failed)', remote.host) : t('SSH host {0}', remote.host) };
+  }
+  if (remote.token) return { ...result, via: t('HTTPS (a token in the URL)') };
+  const credential = httpsCredential(config, url);
+  const user = (server.kind === 'azure' ? null : remote.user) ?? credential.username; // an Azure URL's user is the organization
+  if (user) return { ...result, login: user, via: t('HTTPS as {0}', user) };
+  const { helpers } = credential;
+  const https = { key: [server.host, ...helpers].join(' '), helpers, gh: credential.gh };
+  if (credential.gh) return { ...result, https, login: gh.active?.[server.host] ?? null, via: t('HTTPS (gh credentials)') };
+  return { ...result, https, login: httpsLogins[https.key] ?? null,
+    via: helpers.length ? t('HTTPS ({0})', helpers.join(', ')) : t('HTTPS (no credential helper)') };
+}
 
 /**
  * Which account a repo pushes as, which it should use and what disagrees with that.
- * repo: {remote, email, name}. context:
- *   gh: {active, tokenFromEnv}  (gh only counts for github.com)
+ * repo: {remote (the URL its push remote pushes to), remoteName, otherRemotes: [{name, url}], email, name, signing,
+ *   commits (not pushed yet), guard, config (parseConfig's)}. context:
+ *   gh: {active: {host: login}, tokenVariable: host -> name of the variable that overrides gh, compare: false to skip gh}
  *   endpoints: {aliasLowerCase: {alias, server, ok, login}}  (SSH hosts and what `ssh -T` said; ok undefined = untested)
- *   identities: "host/login" -> {name, email};  selfHosted: host -> kind
+ *   identities: "host/login" -> {name, email, signingKey};  selfHosted: host -> kind;  httpsLogins: see readRemote
  * project: {account, host?, name?, email?}, {error} when broken, or null.
- * Returns {remote, server, slug, via, account (pushes as), want (should use), problems}; accounts are {host, login}.
+ * Returns {remote, server, slug, via, https, account (pushes as), want (should use), problems, others (the other
+ * remotes, read, with wrong: true on ones that need fixing), signing (judgeSigning's), commits (with a wrong email)}.
  */
-function judge(repo, { gh = {}, endpoints = {}, identities = {}, selfHosted = {} } = {}, project = null) {
-  const remote = repo.remote ? parseRemote(repo.remote) : null;
-  const result = { remote, server: null, slug: null, via: null, account: null, want: null, problems: [] };
-  const problems = result.problems;
+function judge(repo, context = {}, project = null) {
+  const { gh = {}, identities = {}, selfHosted = {} } = context;
+  const { remoteName = 'origin', config = [] } = repo;
+  const { remote, server, slug, via, login, endpoint, https } = readRemote(repo.remote, context, config);
+  const problems = [];
+  const result = { remote, server, slug, via, https, account: null, want: null, problems, others: [], signing: null, commits: [] };
   if (project?.error) problems.push(project.error);
   const pinned = project?.account ? { host: project.host ?? null, login: project.account } : null;
-  if (!remote) {
-    if (pinned) problems.push(`This project uses ${pinned.login}, but it has no remote named origin`);
-    return result;
-  }
-  const endpoint = remote.protocol === 'ssh' ? endpoints[remote.host.toLowerCase()] : null;
-  const server = endpoint?.server ?? serverFor(remote.host, selfHosted);
   if (!server) {
-    if (pinned) problems.push(`This project uses ${pinned.login}, but origin isn't on a git host this extension knows`);
+    if (pinned) {
+      problems.push(remote ? t('This project uses {0}, but {1} isn\'t on a git host this extension knows', pinned.login, remoteName)
+        : t('This project uses {0}, but it has no remote named {1}', pinned.login, remoteName));
+    }
     return result;
   }
-  result.server = server;
-  result.slug = repoSlug(server, remote);
-
-  let login = null;
-  if (remote.protocol === 'ssh') {
-    result.via = `SSH host ${remote.host}`;
-    if (endpoint?.login) login = endpoint.login;
-    else if (endpoint?.ok === false) {
-      problems.push(`Couldn't sign in to ${server.name} through SSH host ${remote.host}: run "Test SSH hosts"`);
+  if (remote.protocol === 'ssh' && !login) {
+    if (endpoint?.ok === false) {
+      problems.push(t('Couldn\'t sign in to {0} through SSH host {1}: run "Test SSH hosts"', server.name, remote.host));
     } else if (endpoint?.ok && pinned) {
-      problems.push(`SSH host ${remote.host} signs in to an account without a name: name it in "Test SSH hosts"`);
+      problems.push(t('SSH host {0} signs in to an account without a name: name it in "Test SSH hosts"', remote.host));
     }
-  } else {
-    const user = server.kind === 'azure' ? null : remote.user; // an Azure URL's user is the organization
-    const ghCredentials = server.host === 'github.com';
-    result.via = user ? `HTTPS as ${user}` : `HTTPS (${ghCredentials ? 'gh credentials' : 'credential helper'})`;
-    login = user ?? (ghCredentials ? gh.active ?? null : null);
   }
   result.account = login ? { host: server.host, login } : null;
   result.want = pinned ? { host: pinned.host ?? server.host, login: pinned.login } : result.account;
-  const want = result.want;
+  const { want } = result;
   if (!want) return result;
 
   if (pinned && !same(want.host, server.host)) {
-    problems.push(`This project uses ${accountLabel(want, selfHosted)}, but origin is on ${server.host}`);
+    problems.push(t('This project uses {0}, but {1} is on {2}', accountLabel(want, selfHosted), remoteName, server.host));
   } else if (pinned && login && !same(want.login, login)) {
-    problems.push(`This project uses ${want.login}, origin pushes as ${login}`);
+    problems.push(t('This project uses {0}, {1} pushes as {2}', want.login, remoteName, login));
   }
-  if (same(want.host, 'github.com')) {
-    if (gh.tokenFromEnv) problems.push('GH_TOKEN is set in the environment: gh ignores the account switch');
-    else if (gh.active && !same(gh.active, want.login)) {
-      problems.push(`gh is signed in as ${gh.active}, this ${pinned ? 'project uses' : 'repo pushes as'} ${want.login}`);
+  result.others = (repo.otherRemotes ?? []).map(({ name, url }) => {
+    const other = readRemote(url, context, config);
+    // over HTTPS without a user it is the same gh account or credential as everywhere, and is judged as that
+    const wrong = Boolean(pinned && other.login && !other.https && same(other.server.host, want.host) && !same(other.login, want.login));
+    if (wrong) problems.push(t('This project uses {0}, {1} pushes as {2}', want.login, name, other.login));
+    return { ...other, name, url, wrong };
+  });
+  if (gh.compare !== false && isGitHub(serverFor(want.host, selfHosted))) {
+    const variable = gh.tokenVariable?.(want.host);
+    const active = gh.active?.[want.host];
+    if (variable) problems.push(t('{0} is set in the environment: gh ignores the account switch', variable));
+    else if (active && !same(active, want.login)) {
+      problems.push(pinned ? t('gh is signed in as {0}, this project uses {1}', active, want.login)
+        : t('gh is signed in as {0}, this repo pushes as {1}', active, want.login));
     }
   }
   const identity = identityFor(identities, want, project);
   if (identity?.email && !same(repo.email, identity.email)) {
-    problems.push(`Commits use ${repo.email || 'no email'}, ${want.login} uses ${identity.email}`);
+    problems.push(t('Commits use {0}, {1} uses {2}', repo.email || t('no email'), want.login, identity.email));
   }
   if (identity?.name && repo.name !== undefined && repo.name !== identity.name) {
-    problems.push(`Commits are by ${repo.name || 'no name'}, ${want.login} uses ${identity.name}`);
+    problems.push(t('Commits are by {0}, {1} uses {2}', repo.name || t('no name'), want.login, identity.name));
   }
+  result.signing = judgeSigning(repo.signing, want, identity, identities);
+  if (result.signing) problems.push(result.signing.problem);
+  if (repo.guard === false) problems.push(t('The commit and push guard is on, but it isn\'t in this repo\'s hooks'));
+  result.commits = wrongCommits(repo.commits ?? [], identity, { identities, emails: configAll(config, 'user.email') });
   return result;
 }
 
-module.exports = { judge };
+module.exports = { judge, readRemote };

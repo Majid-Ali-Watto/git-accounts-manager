@@ -17,8 +17,14 @@ Host server
   HostName example.org
 Host *
   ServerAliveInterval 30
-Match host x
+Match host x exec "test -f y"
   HostName ignored
+Match originalhost gl,gl-* user git
+  HostName gitlab.com
+Host bare
+  IdentityFile ~/.ssh/bare
+Match host bare
+  HostName codeberg.org
 Host github.com
 `;
   assert.deepEqual(s.sshHosts(config), [
@@ -26,6 +32,8 @@ Host github.com
     { alias: 'github-personal', hostName: 'github.com' },
     { alias: 'gp', hostName: 'github.com' },
     { alias: 'server', hostName: 'example.org' },
+    { alias: 'gl', hostName: 'gitlab.com' },
+    { alias: 'bare', hostName: 'codeberg.org' },
     { alias: 'github.com', hostName: 'github.com' },
   ]);
 });
@@ -55,4 +63,44 @@ test('serverHostBlock uses port 443 where the server offers it, and goes before 
   assert.ok(out.startsWith(`Include extra\nServerAliveInterval 30\n\n${block}\n\nHost *`));
   assert.equal(s.insertHostBlock('', block), `${block}\n`);
   assert.equal(s.insertHostBlock('Compression yes', block), `Compression yes\n\n${block}\n`);
+});
+
+test('nextProbe keeps the known login while the host uses the same key', () => {
+  const old = { ok: true, login: 'me', stamp: 'a' };
+  const failed = { ok: false, login: null };
+  assert.deepEqual(s.nextProbe(old, failed, 'a'), { ok: false, login: 'me', stamp: 'a' });
+  assert.deepEqual(s.nextProbe(old, failed, 'b'), { ok: false, login: null, stamp: 'b' });
+  assert.deepEqual(s.nextProbe({ ok: true, login: 'me' }, failed, 'b'), { ok: false, login: 'me', stamp: 'b' }); // from before stamps
+  assert.deepEqual(s.nextProbe(old, { ok: true, login: 'other' }, 'b'), { ok: true, login: 'other', stamp: 'b' });
+  assert.deepEqual(s.nextProbe(undefined, failed, 'a'), { ok: false, login: null, stamp: 'a' });
+});
+
+test('removeHostBlock takes out only the block the setup added', () => {
+  const block = s.serverHostBlock(serverFor('gitlab.com'), 'me', '~/.ssh/gitlab_me');
+  const config = 'Compression yes\n\nHost gitlab-mine\n  HostName gitlab.com\n\nHost *\n  IdentityFile ~/.ssh/id_rsa\n';
+  assert.deepEqual(s.removeHostBlock(s.insertHostBlock(config, block), 'gitlab-me'), { config, block });
+  assert.deepEqual(s.removeHostBlock(`${block}\n`, 'gitlab-me'), { config: '', block });
+  assert.equal(s.removeHostBlock(config, 'gitlab-mine'), null); // written by the user
+  assert.equal(s.removeHostBlock(`${block}\n`, 'gitlab'), null);
+});
+
+test('replaceKeyFile changes the key only in the block the setup added', () => {
+  const block = s.serverHostBlock(serverFor('gitlab.com'), 'me', '~/.ssh/gitlab_me');
+  const config = `${block}\n\nHost mine\n  IdentityFile ~/.ssh/mine\n`;
+  assert.equal(s.replaceKeyFile(config, 'gitlab-me', '~/.ssh/new'), config.replace('~/.ssh/gitlab_me', '~/.ssh/new'));
+  assert.equal(s.replaceKeyFile(config, 'mine', '~/.ssh/new'), null);
+});
+
+test('a second account leaves the first one\'s block whole, and blocks split by 0.1.1 are still recognised', () => {
+  const [a, b] = ['a', 'b'].map(login => s.serverHostBlock(serverFor('github.com'), login, `~/.ssh/github_${login}`));
+  const both = s.insertHostBlock(s.insertHostBlock('# mine\nHost *\n  Compression yes\n', a), b);
+  assert.equal(both, `${b}\n\n${a}\n\n# mine\nHost *\n  Compression yes\n`);
+  assert.equal(s.removeHostBlock(both, 'github-a').block, a);
+
+  const [comment, ...rest] = a.split('\n');
+  const split = `${comment}\n${b}\n\n${rest.join('\n')}\n`;
+  assert.deepEqual(s.removeHostBlock(split, 'github-a'), { config: `${comment}\n${b}\n\n`, block: rest.join('\n') });
+  assert.match(s.replaceKeyFile(split, 'github-a', '~/.ssh/new'), /Host github-a\n.*\n.*\n.*\n  IdentityFile ~\/\.ssh\/new\n/);
+  assert.equal(s.removeHostBlock(split.replace('Host github-a\n', 'Host github-a\n  ForwardAgent yes\n'), 'github-a'), null); // changed since
+  assert.equal(s.removeHostBlock(split.replace('account a ', 'account c '), 'github-a'), null);
 });

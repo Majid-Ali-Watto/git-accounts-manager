@@ -4,7 +4,12 @@
 
 const vscode = require('vscode');
 const core = require('../core');
+const ssh = require('../lib/ssh');
+const { profileDir, isSignedIn, TOOLS } = require('../lib/cliProfiles');
+const { describeKey } = require('../actions/keyCare');
 const { md } = require('./statusBar');
+
+const { t } = core;
 
 class AccountsView {
   constructor(accounts) {
@@ -18,8 +23,11 @@ class AccountsView {
     return node.item;
   }
 
-  getChildren(node) {
-    return node ? node.children ?? [] : this.serverNodes();
+  async getChildren(node) {
+    if (node) return node.children ?? [];
+    await this.accounts.repoLoaded;
+    if (this.accounts.knownAccounts().length === 0) await this.accounts.ghLoaded; // before saying there are none
+    return this.serverNodes();
   }
 
   /** One node per server with an account, or with an SSH host from the ssh config that doesn't sign in yet. */
@@ -51,28 +59,43 @@ class AccountsView {
     const { accounts } = this;
     const alias = accounts.aliasFor(account);
     const identity = core.identityOf(accounts.identities, account);
+    const failed = alias && accounts.endpoints[alias.toLowerCase()]?.ok === false;
     const current = core.sameAccount(accounts.state?.want, account);
     const item = new vscode.TreeItem(account.login, vscode.TreeItemCollapsibleState.None);
     item.id = `account:${core.accountKey(account)}`;
-    item.description = [current && 'this repo', alias, identity?.email].filter(Boolean).join(' · ');
+    item.description = [current && t('this repo'), alias, failed && t('last test failed'), identity?.email].filter(Boolean).join(' · ');
     item.iconPath = new vscode.ThemeIcon(current ? 'pass-filled' : 'account');
-    item.contextValue = ['account', alias && 'ssh', core.same(account.host, 'github.com') && 'github'].filter(Boolean).join(' ');
+    item.contextValue = ['account', alias && 'ssh', profileDir(server, account) && 'cli'].filter(Boolean).join(' ');
     const tip = new vscode.MarkdownString();
-    tip.appendMarkdown(`**${md(account.login)}** on ${md(server.name)} (${md(server.host)})\n\n`);
-    tip.appendMarkdown(alias ? `SSH host: ${md(alias)}\n\n` : 'No SSH host yet: pushes over HTTPS\n\n');
-    tip.appendMarkdown(identity ? `Commits as ${md(`${identity.name} <${identity.email}>`)}` : 'No commit name and email saved');
+    tip.appendMarkdown(`${t('{0} on {1} ({2})', `**${md(account.login)}**`, md(server.name), md(server.host))}\n\n`);
+    tip.appendMarkdown(`${!alias ? t('No SSH host yet: pushes over HTTPS')
+      : failed ? t('SSH host: {0} (last test failed: the account is from an earlier one)', md(alias)) : t('SSH host: {0}', md(alias))}\n\n`);
+    const who = core.identityText(identity);
+    tip.appendMarkdown(who ? t('Commits as {0}', md(who)) : t('No commit name and email saved'));
+    if (identity?.signingKey) tip.appendMarkdown(`\n\n${t('Signs commits with {0}', md(identity.signingKey))}`);
+    if (isSignedIn(server, account)) tip.appendMarkdown(`\n\n${t('Signed in to {0} for terminals in its repos', TOOLS[server.kind].cmd)}`);
     item.tooltip = tip;
     return { item, account, alias, server };
+  }
+
+  /** The key's age and passphrase, read only when an account is pointed at. */
+  async resolveTreeItem(item, node) {
+    const key = node.account && node.alias && (await ssh.publicKeyOf(node.alias));
+    if (key && !node.described) {
+      node.described = true;
+      item.tooltip.appendMarkdown(`\n\n${t('SSH key: {0}', md(describeKey(await ssh.keyInfo(key))))}`);
+    }
+    return item;
   }
 
   /** An SSH host from the ssh config that fails, or signs in to an account that has no name yet. */
   hostNode(e) {
     const item = new vscode.TreeItem(e.alias, vscode.TreeItemCollapsibleState.None);
     item.id = `host:${e.alias.toLowerCase()}`;
-    item.description = e.ok ? 'signs in · name the account' : 'doesn\'t sign in';
+    item.description = e.ok ? t('signs in · name the account') : t('doesn\'t sign in');
     item.iconPath = new vscode.ThemeIcon(e.ok ? 'question' : 'error');
     item.contextValue = `host ${e.ok ? 'unnamed' : 'failed'}`;
-    item.tooltip = e.ok ? `${e.server.name} doesn't say which account this key belongs to` : 'Run "Test SSH hosts" to see why';
+    item.tooltip = e.ok ? t('{0} doesn\'t say which account this key belongs to', e.server.name) : t('Run "Test SSH hosts" to see why');
     return { item, alias: e.alias, server: e.server };
   }
 }

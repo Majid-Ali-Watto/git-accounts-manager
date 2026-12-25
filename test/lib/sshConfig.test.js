@@ -7,8 +7,8 @@ const path = require('path');
 
 test('readAliases follows Include lines: ~, relative paths, wildcards, nesting and loops', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gag-home-'));
-  const previousHome = process.env.HOME;
-  process.env.HOME = home; // constants.js reads the home folder when it is first required
+  const { HOME, USERPROFILE } = process.env;
+  Object.assign(process.env, { HOME: home, USERPROFILE: home }); // constants.js reads the home folder when it is first required
   try {
     const ssh = path.join(home, '.ssh');
     fs.mkdirSync(path.join(ssh, 'config.d'), { recursive: true });
@@ -23,7 +23,10 @@ test('readAliases follows Include lines: ~, relative paths, wildcards, nesting a
       { alias: 'azure-work', hostName: 'ssh.dev.azure.com' },
     ]);
   } finally {
-    process.env.HOME = previousHome;
+    for (const [name, value] of Object.entries({ HOME, USERPROFILE })) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     fs.rmSync(home, { recursive: true, force: true });
   }
 });

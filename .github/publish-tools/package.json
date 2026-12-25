@@ -1,0 +1,9 @@
+{
+  "name": "publish-tools",
+  "private": true,
+  "description": "The tools .github/workflows/publish.yml publishes with, pinned by package-lock.json. Not part of the extension.",
+  "dependencies": {
+    "@vscode/vsce": "4.1.1",
+    "ovsx": "1.5.0"
+  }
+}
